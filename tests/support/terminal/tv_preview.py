@@ -9,11 +9,10 @@ from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, now_and_next, schedule
+from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
-from zmala_terminal.common.carousel import carousel_contacts
 from zmala_terminal.common.local_settings import FIELDS, SETTINGS_PAGES, SettingsDraft
 from zmala_terminal.common.model import State
 from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
@@ -105,6 +104,9 @@ class Preview:
                 return
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
+        elif (event.keysym in ('Up', 'Down') and self.nav.page == Page.CHANNELS
+              and self.app.model.state == State.HOME):
+            self.press(event.keysym.lower())
         elif event.keysym in KEYS:
             self.press(KEYS[event.keysym])
 
@@ -231,7 +233,7 @@ class Preview:
         self.canvas.tk.call('raise', self.canvas._w)
         self.canvas.delete('all')
         self.images.clear()
-        self.frames = []
+        self.frames = {}
         self.w, self.h = root.winfo_width(), root.winfo_height()
         self.scale = min(self.w/1280, self.h/720)
         if self.nav.page == Page.POWER:
@@ -295,6 +297,10 @@ class Preview:
     def tile(self, centre, size, style):
         width, height = map(int, size)
         fill, active = style
+        key = (width, height, fill, active)
+        if key in self.frames:
+            self.canvas.create_image(*centre, image=self.frames[key], tags='card-frame')
+            return
         pad = round(9*self.scale)
         radius = round(20*self.scale)
         bounds = width+2*pad, height+2*pad
@@ -310,7 +316,7 @@ class Preview:
             rounded(round(5*self.scale), NIGHT)
         rounded(pad, fill)
         photo = ImageTk.PhotoImage(frame.resize(bounds, Image.Resampling.LANCZOS))
-        self.frames.append(photo)
+        self.frames[key] = photo
         self.canvas.create_image(*centre, image=photo, tags='card-frame')
 
     def logo(self, index, point, bounds):
@@ -320,17 +326,17 @@ class Preview:
 
     def channels(self):
         w, h = self.w, self.h
-        row = self.nav.row
-        centre = h*.40
-        for i, channel in enumerate(carousel_contacts(range(len(CHANNELS)), row, 7)):
-            x = w*(.08+.14*i)
-            self.tile((x, centre), (w*.12, w*.145), (PANEL, i == 3))
-            self.logo(channel, (x, centre-w*.017), (w*.096, w*.068))
-            name = CHANNELS[channel][0]
-            self.label((x, centre+w*.037), name, (17 if len(name)>11 else 21, FG))
-        current, following = now_and_next(row)
-        self.label((w*.5, h*.695), current, (38, FG))
-        self.label((w*.5, h*.803), following, (33, MUTED))
+        pitch = (h*.80-72)/3
+        for channel, (name, _, _) in enumerate(CHANNELS):
+            row, column = divmod(channel, GRID_COLUMNS)
+            x = w*(.08+.14*column)
+            y = 72+(row+.5)*pitch
+            self.tile((x, y), (w*.12, pitch-26*self.scale), (PANEL, channel == self.nav.row))
+            self.logo(channel, (x, y-pitch*.095), (w*.098, pitch*.46))
+            self.label((x, y+pitch*.27), name, (17 if len(name)>11 else 21, FG))
+        current, following = now_and_next(self.nav.row)
+        self.label((w*.5, h*.85), current, (29, FG))
+        self.label((w*.5, h*.925), following, (26, MUTED))
 
     def programmes(self):
         w, h = self.w, self.h

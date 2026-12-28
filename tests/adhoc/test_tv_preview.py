@@ -31,6 +31,15 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.navigate('left')
         self.assertEqual(MENU[self.nav.selection], Page.POWER)
 
+    def test_single_grid_wraps_across_rows_and_columns(self):
+        self.nav.toggle_tv()
+        self.nav.open()
+        for key, expected in [('left', 20), ('down', 6), ('right', 7), ('up', 0), ('up', 14)]:
+            self.nav.navigate(key)
+            self.assertEqual(self.nav.row, expected)
+        self.nav.open()
+        self.assertEqual(self.nav.channel, 14)
+
     def test_channel_summary_matches_guide(self):
         for index, (_, current, following) in enumerate(CHANNELS):
             with self.subTest(channel=index):
@@ -189,7 +198,13 @@ class SettingsAccess(unittest.TestCase):
             self.assertEqual(centres(), home)
             preview.press('right')
             preview.press('green')
-            self.assertEqual(len(centres()), 7)
+            grid = centres()
+            self.assertEqual(len(grid), 21)
+            self.assertEqual(len({x for x, _ in grid}), 7)
+            self.assertEqual(len({y for _, y in grid}), 3)
+            preview.press('down')
+            self.assertEqual(centres(), grid)
+            preview.press('up')
             preview.press('right')
             labels = [preview.canvas.itemcget(item, 'text') for item in preview.canvas.find_all()
                       if preview.canvas.type(item) == 'text']
