@@ -254,8 +254,10 @@ class Preview:
             self.channels()
         elif self.nav.page == Page.PROGRAMMES:
             self.programmes()
-        elif self.nav.page in (Page.GUIDE, Page.RECORDINGS):
-            self.listings()
+        elif self.nav.page == Page.GUIDE:
+            self.guide()
+        elif self.nav.page == Page.RECORDINGS:
+            self.recordings()
         else:
             self.playback()
         if self.nav.dialog:
@@ -357,12 +359,48 @@ class Preview:
         show = self.nav.programme
         self.label((w*.5, h*.82), f'{show.start:%H:%M}    ·    {show.title}', (32, FG))
 
-    def listings(self):
-        guide = self.nav.page == Page.GUIDE
-        selected = self.nav.row if guide else self.nav.recording
-        rows = (CHANNELS if guide else [(french_date(show.start), show.title,
-                                      'Programmé' if show.future else 'Enregistré') for show in self.nav.recordings])
-        titles = ('Chaîne', 'En ce moment', 'Ensuite') if guide else ('Date et heure', 'Programme', 'État')
+    def guide(self):
+        width = self.w
+        top = 116
+        available = self.h-top-12
+        count = len(CHANNELS)
+        visible = min(count, max(1, available//45))
+        pitch = available/visible
+        selected = self.nav.row
+        start = max(0, min(selected-visible//2, count-visible))
+        columns = (.335*width, .747*width)
+        for x, title in zip(columns, ('En ce moment', 'Ensuite')):
+            self.label((x, 94), title, (23, MUTED))
+        for offset in range(visible):
+            index = start+offset
+            y = top+(offset+.5)*pitch
+            active = selected == index
+            self.canvas.create_rectangle(.021*width, y-pitch/2+2, .956*width, y+pitch/2-2,
+                                         fill='#303355' if active else PANEL, outline=ACCENT if active else '',
+                                         width=3, tags='guide-row')
+            for x in (.137*width, .54*width):
+                self.canvas.create_line(x, y-pitch/2+4, x, y+pitch/2-4, fill=NIGHT, width=1,
+                                        tags='guide-divider')
+            self.logo(index, (.077*width, y), (.091*width, pitch-12))
+            for x, title in zip(columns, CHANNELS[index][1:]):
+                self.canvas.create_text(x, y, text=title, fill=FG if active else '#ced9e9',
+                                        font=('Segoe UI', -min(27, round(pitch*.51)), 'bold'))
+        self.scroll_indicator((top, available), (start, visible))
+
+    def scroll_indicator(self, bounds, window):
+        top, height = bounds
+        start, visible = window
+        x = self.w*.978
+        unit = height/len(CHANNELS)
+        self.canvas.create_line(x, top, x, top+height, width=10, fill=PANEL, tags='guide-track')
+        self.canvas.create_line(x, top+unit*start, x, top+unit*(start+visible),
+                                width=10, fill=ACCENT, tags='guide-thumb')
+
+    def recordings(self):
+        selected = self.nav.recording
+        rows = [(french_date(show.start), show.title, 'Programmé' if show.future else 'Enregistré')
+                for show in self.nav.recordings]
+        titles = ('Date et heure', 'Programme', 'État')
         self.label((self.w*.5, self.h*.163), self.nav.page.value, (40, FG))
         if not rows:
             self.label((self.w*.5, self.h*.48), 'Aucun enregistrement', (34, MUTED))
@@ -373,8 +411,6 @@ class Preview:
             y = .335+(i-start)*.109
             self.canvas.create_rectangle(.045*self.w, (y-.045)*self.h, .955*self.w, (y+.045)*self.h,
                                          fill=PANEL, outline=ACCENT if selected == i else PANEL, width=4)
-            if guide:
-                self.logo(i, (.097*self.w, y*self.h), (.075*self.w, .06*self.h))
             self.table_row(y, rows[i], (25, FG if selected == i else MUTED))
 
     def table_row(self, y, values, style):

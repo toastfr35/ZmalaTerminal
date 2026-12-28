@@ -1795,7 +1795,9 @@ and system information pages.
   channels or hold Space while pressing them for simulated volume. Enter
   and Esc both return directly to home, including after tuning from the guide.
   The previous window mode is restored. The TV menus omit keyboard hints.
-* TV guide uses a simulated schedule. Move between now/next rows with the
+* TV guide identifies stations by logo. The number of rows follows the
+  window height. The bar at the right marks the visible part of the list.
+  Move between simulated now/next rows with the
   arrows. Enter opens five programme cards at a time. Enter on Now tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
   or dismiss with Esc. Scheduled programmes can be cancelled from the guide.
