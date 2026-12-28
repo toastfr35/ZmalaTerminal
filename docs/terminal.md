@@ -1779,6 +1779,13 @@ Settings use the existing Terminal language controls. TV labels stay French.
 F2 switches between the four fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
+Add `--presenter` for testing with a slide remote that sends Page Up/Down
+or Left/Right. Focus the preview and tap Previous or Next to move. Hold
+Next for at least 0.65 seconds and release to select, or hold Previous and
+release to go back. This needs separate key-down and key-up events from
+Windows. Enter and Esc remain available. In this mode Page Up/Down moves
+one row at a time in the schedule and replaces the usual day jumps.
+
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
 Hold Esc (red) for seven seconds on home or contacts to open Settings.
 The progress display starts after two seconds. The portrait count controls the

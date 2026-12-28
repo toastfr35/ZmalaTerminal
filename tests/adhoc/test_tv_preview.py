@@ -225,6 +225,41 @@ class PreviewNavigation(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows Tk preview')
 class SettingsAccess(unittest.TestCase):
+    def test_presenter_taps_holds_and_focus_loss(self):
+        from types import SimpleNamespace
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app, presenter=True)
+
+            def slide(key, held=False):
+                event = SimpleNamespace(keysym=key)
+                preview.key(event)
+                if held:
+                    preview.slide_started[key] -= 1
+                    preview.key(event)
+                preview.release_blocked(event)
+
+            slide('Next')
+            self.assertEqual(preview.nav.selection, 1)
+            slide('Prior')
+            slide('Next', held=True)
+            self.assertEqual(preview.nav.page, Page.GUIDE)
+            slide('Right')
+            self.assertEqual(preview.nav.row, 1)
+            slide('Right', held=True)
+            self.assertTrue(preview.nav.dialog)
+            slide('Left', held=True)
+            self.assertFalse(preview.nav.dialog)
+            event = SimpleNamespace(keysym='Next')
+            preview.key(event)
+            preview.focus_lost(event)
+            preview.release_blocked(event)
+            self.assertEqual(preview.nav.row, 1)
+            slide('Prior', held=True)
+            self.assertEqual(preview.nav.page, Page.HOME)
+
     def test_hold_edit_and_return(self):
         from types import SimpleNamespace
         from tests.support.terminal.tv_preview import Preview

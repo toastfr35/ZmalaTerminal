@@ -20,6 +20,8 @@ from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 
 KEYS = {'Left': 'left', 'Right': 'right', 'Up': 'left', 'Down': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
+SLIDE_KEYS = {'Prior': 'left', 'Next': 'right', 'Left': 'left', 'Right': 'right'}
+SLIDE_HOLD_SECONDS = .65
 NIGHT = '#0c1120'
 SELECTED_ACTION = '#10583c'
 GUIDE_GREYS = ('#202226', '#2c2e32')
@@ -32,7 +34,9 @@ def preview_draft() -> SettingsDraft:
 
 
 class Preview:
-    def __init__(self, app, send_power=None):
+    def __init__(self, app, send_power=None, *, presenter=False):
+        self.presenter = presenter
+        self.slide_started = {}
         self.send_power = send_power
         self.pending_power = None
         self.wake_after = 0
@@ -81,9 +85,23 @@ class Preview:
 
     def release_blocked(self, event):
         self.blocked_keys.discard(event.keysym)
+        started = self.slide_started.pop(event.keysym, None)
+        if started is not None:
+            direction = SLIDE_KEYS[event.keysym]
+            if time.monotonic()-started >= SLIDE_HOLD_SECONDS:
+                self.press('green' if direction == 'right' else 'red')
+            else:
+                self.press(direction)
 
     def key(self, event):
         if event.keysym in self.blocked_keys:
+            return
+        if self.presenter and event.keysym in SLIDE_KEYS:
+            if self.nav.page == Page.POWER:
+                self.blocked_keys.add(event.keysym)
+                self.press(SLIDE_KEYS[event.keysym])
+            else:
+                self.slide_started.setdefault(event.keysym, time.monotonic())
             return
         if self.nav.page == Page.POWER and event.keysym in KEYS:
             if event.keysym == 'Return' and self.enter_down:
@@ -144,6 +162,7 @@ class Preview:
             self.nav.adjusting = False
 
     def focus_lost(self, event):
+        self.slide_started.clear()
         self.blocked_keys.clear()
         if self.nav.page == Page.LIVE:
             self.nav.adjusting = False
@@ -207,6 +226,7 @@ class Preview:
         elif key == 'toggle':
             self.nav.toggle_tv()
         elif key == 'incoming':
+            self.slide_started.clear()
             if model.incoming('alice', 'family.test'):
                 self.nav.adjusting = False
         elif model.state != State.HOME or (
@@ -229,6 +249,8 @@ class Preview:
             self.restore_window = False
             root.attributes('-fullscreen', False)
         mode = 'activée' if self.nav.enabled else 'désactivée'
+        if self.presenter:
+            mode += '   ·   Presenter+'
         root.title(f'Zmala Terminal   ·   TV {mode}   ·   Entrée   Échap   Espace = volume   I = appel   F2 = TV   F11 = plein écran')
         if (self.app.settings_open or self.app.settings_hold.capturing or
                 self.app.model.state != State.HOME or self.nav.page == Page.FAMILY):
@@ -557,9 +579,10 @@ class Preview:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--hdmi-cec', action='store_true', help='Send TV power commands on Linux')
+    parser.add_argument('--presenter', action='store_true', help='Use slide key taps and holds for remote testing')
     options = parser.parse_args()
     if options.hdmi_cec and sys.platform != 'linux':
         parser.error('--hdmi-cec requires Linux')
     with terminal_fixture() as (terminal, _), (hdmi_commands() if options.hdmi_cec else nullcontext()) as send:
-        Preview(terminal, send)
+        Preview(terminal, send, presenter=options.presenter)
         terminal.run()
