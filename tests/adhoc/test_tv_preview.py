@@ -216,6 +216,34 @@ class SettingsAccess(unittest.TestCase):
             preview.press('green')
             self.assertEqual(len(centres()), 5)
 
+    def test_guide_rows_respond_to_height_and_track_the_visible_range(self):
+        from tests.support.terminal.tv_preview import NIGHT, Preview
+        from tests.support.terminal.ui_fixture import pump, terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            preview.press('right')
+            preview.press('green')
+            canvas = preview.canvas
+            pump(app)
+            rows = len(canvas.find_withtag('guide-row'))
+            self.assertEqual(rows, 13)
+            self.assertEqual(len(preview.images), rows)
+            dividers = canvas.find_withtag('guide-divider')
+            self.assertEqual(len(dividers), rows*2)
+            self.assertTrue(all(canvas.itemcget(item, 'fill') == NIGHT for item in dividers))
+            text = {canvas.itemcget(item, 'text') for item in canvas.find_all() if canvas.type(item) == 'text'}
+            self.assertFalse(text.intersection(name for name, _, _ in CHANNELS))
+            self.assertNotIn('Guide TV', text)
+            self.assertEqual(canvas.coords('guide-thumb')[1], canvas.coords('guide-track')[1])
+            preview.press('left')
+            self.assertAlmostEqual(canvas.coords('guide-thumb')[3], canvas.coords('guide-track')[3])
+            app.root.geometry('900x620')
+            pump(app)
+            self.assertLess(len(canvas.find_withtag('guide-row')), rows)
+            preview.press('green')
+            self.assertEqual(preview.nav.programme.station, CHANNELS[-1][0])
+
     def test_french_header_and_logos(self):
         from tests.support.terminal.tv_preview import Preview
         from tests.support.terminal.ui_fixture import pump, terminal_fixture
