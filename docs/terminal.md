@@ -1791,7 +1791,8 @@ and system information pages.
   Arrows scroll through all 21 stations and wrap at either end. The bar at
   the right marks the visible part of the list. Enter opens a choice of
   Regarder (watch now), Voir le guide (seven days) or Retour (close).
-  Esc also returns to the same channel row.
+  The dialog shows the channel logo and highlights the selected action in
+  dark green. Esc also returns to the same channel row.
   Live channels fill the screen without overlays. Use the arrows to change
   channels or hold Space while pressing them for simulated volume. Enter
   and Esc both return directly to home, including after tuning from the guide.

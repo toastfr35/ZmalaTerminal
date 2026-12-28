@@ -252,6 +252,25 @@ class SettingsAccess(unittest.TestCase):
                 self.assertEqual(app.model.config['carousel_portraits'], count)
                 self.assertEqual(len(preview.images), 4)
 
+    def test_channel_dialog_draws_logo_and_moves_green_focus(self):
+        from tests.support.terminal.tv_preview import Preview, SELECTED_ACTION
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            preview.press('green')
+            preview.press('right')
+            preview.press('green')
+            canvas = preview.canvas
+            for index in range(3):
+                self.assertEqual(len(preview.images), 9)
+                frame, *buttons = canvas.find_withtag('card-frame')
+                self.assertEqual(len(buttons), 3)
+                selected = next(photo for (_, _, fill, active), photo in preview.frames.items()
+                                if active and fill == SELECTED_ACTION)
+                self.assertEqual(canvas.itemcget(buttons[index], 'image'), str(selected))
+                preview.press('right')
+
     def test_visible_card_counts(self):
         from tests.support.terminal.tv_preview import Preview
         from tests.support.terminal.ui_fixture import terminal_fixture

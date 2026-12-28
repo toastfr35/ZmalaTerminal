@@ -21,6 +21,7 @@ from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 KEYS = {'Left': 'left', 'Right': 'right', 'Up': 'left', 'Down': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
 NIGHT = '#0c1120'
+SELECTED_ACTION = '#10583c'
 GUIDE_GREYS = ('#202226', '#2c2e32')
 
 
@@ -461,31 +462,36 @@ class Preview:
                   'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
                   'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Déprogrammer'}
         show = self.nav.programme
-        prompt = 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
-        if self.nav.page == Page.GUIDE:
-            prompt = f'{self.nav.row+1}   ·   {show.station}'
-        elif 'Confirm' in self.nav.dialog:
-            prompt = 'Annuler cet enregistrement ?' if show.start > self.nav.moment else 'Supprimer cet enregistrement ?'
-            if show.on_air(self.nav.moment):
-                prompt = 'Arrêter et supprimer cet enregistrement ?'
         self.canvas.create_rectangle(0, 72, w, h, fill='black', stipple='gray75')
-        self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
-        self.label((w*.5, h*.275), prompt, (40, FG))
+        self.tile((w*.5, h*.5), (w*.68, h*.66), (NIGHT, True))
+        if self.nav.page == Page.GUIDE:
+            self.logo(show.channel, (w*.5, h*.272), (w*.16, h*.125))
+        else:
+            self.label((w*.5, h*.275), self.recording_prompt(show), (40, FG))
         self.label((w*.5, h*.39), show.title, (34, FG))
-        detail = (f'{show.start:%H:%M} – {show.end:%H:%M}' if self.nav.page == Page.GUIDE
+        detail = (f'Chaîne {show.channel+1}    ·    {show.start:%H:%M} – {show.end:%H:%M}' if self.nav.page == Page.GUIDE
                   else f'{show.station}    ·    {french_date(show.start)}')
         self.label((w*.5, h*.47), detail, (26, MUTED))
         for i, action in enumerate(self.nav.dialog):
+            active = i == self.nav.choice
             if action == 'Back':
-                self.canvas.create_rectangle(w*.425, h*.72, w*.575, h*.797, fill='#a32436',
-                                             outline=ACCENT if i == self.nav.choice else '', width=4)
-                self.label((w*.5, h*.758), labels[action], (22, FG))
-                continue
-            x = w*(.5 if len(self.nav.dialog)==1 else .365+.27*i)
-            self.canvas.create_rectangle(x-w*.12, h*.56, x+w*.12, h*.68, fill=PANEL,
-                                         outline=ACCENT if i == self.nav.choice else PANEL, width=4)
-            self.label((x, h*.62), labels[action], (28, FG))
+                centre, size = (w*.5, h*.758), (w*.15, h*.077)
+                colour, font = '#a32436', 22
+            else:
+                x = w*(.5 if len(self.nav.dialog) == 1 else .365+.27*i)
+                centre, size = (x, h*.62), (w*.24, h*.12)
+                colour, font = PANEL, 28
+            self.tile(centre, size, (SELECTED_ACTION if active else colour, active))
+            self.label(centre, labels[action], (font, FG))
 
+    def recording_prompt(self, show):
+        if 'Confirm' in self.nav.dialog:
+            if show.on_air(self.nav.moment):
+                return 'Arrêter et supprimer cet enregistrement ?'
+            if show.start > self.nav.moment:
+                return 'Annuler cet enregistrement ?'
+            return 'Supprimer cet enregistrement ?'
+        return 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
 
     def playback(self):
         w, h = self.w, self.h
