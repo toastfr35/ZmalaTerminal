@@ -304,7 +304,18 @@ class SettingsAccess(unittest.TestCase):
             canvas = preview.canvas
             pump(app)
             rows = len(canvas.find_withtag('guide-row'))
-            self.assertEqual(rows, 13)
+            self.assertEqual(rows, 10)
+            def row_colours():
+                return [canvas.itemcget(row, 'fill') for row in canvas.find_withtag('guide-row')]
+
+            initial = row_colours()
+            self.assertEqual(len(set(initial)), 2)
+            self.assertEqual(initial[:-2], initial[2:])
+            for _ in range(rows//2+1):
+                preview.press('right')
+            self.assertEqual(row_colours()[:-1], initial[1:])
+            for _ in range(rows//2+1):
+                preview.press('left')
             self.assertEqual(len(preview.images), rows)
             dividers = canvas.find_withtag('guide-divider')
             self.assertEqual(len(dividers), rows*2)
