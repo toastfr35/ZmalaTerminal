@@ -21,7 +21,7 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_carousel_order_and_wrap(self):
         self.nav.toggle_tv()
-        for page in (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY):
+        for page in (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER):
             self.nav.open()
             self.assertEqual(self.nav.page, page)
             self.nav.back()
@@ -29,7 +29,7 @@ class PreviewNavigation(unittest.TestCase):
             self.nav.navigate('right')
         self.assertEqual(self.nav.selection, 0)
         self.nav.navigate('left')
-        self.assertEqual(MENU[self.nav.selection], Page.FAMILY)
+        self.assertEqual(MENU[self.nav.selection], Page.POWER)
 
     def test_channel_summary_matches_guide(self):
         for index, (_, current, following) in enumerate(CHANNELS):
@@ -49,9 +49,7 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.page, Page.LIVE)
         self.assertEqual(self.nav.channel, len(CHANNELS)-1)
         self.nav.back()
-        self.assertEqual(self.nav.page, Page.PROGRAMMES)
-        self.nav.back()
-        self.assertEqual(self.nav.page, Page.GUIDE)
+        self.assertEqual(self.nav.page, Page.HOME)
         self.assertEqual(self.nav.row, len(CHANNELS)-1)
 
     def test_schedule_and_cancel_in_library(self):
@@ -96,6 +94,24 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.recordings, [])
         self.assertEqual(self.nav.dialog, ())
 
+    def test_live_returns_home_from_both_sources(self):
+        for source in (Page.CHANNELS, Page.GUIDE):
+            for key in ('green', 'red'):
+                with self.subTest(source=source, key=key):
+                    self.nav = Navigation(TerminalModel())
+                    self.nav.toggle_tv()
+                    self.nav.selection = MENU.index(source)
+                    self.nav.open()
+                    if source == Page.GUIDE:
+                        self.nav.open()
+                    self.nav.open()
+                    self.nav.move(1)
+                    self.nav.navigate(key)
+                    self.assertEqual(self.nav.page, Page.HOME)
+                    self.assertEqual(MENU[self.nav.selection], source)
+                    self.nav.open()
+                    self.assertEqual(self.nav.row, 1)
+
     def test_volume_captures_arrows_and_back(self):
         self.nav.toggle_tv()
         self.nav.open()
@@ -107,7 +123,8 @@ class PreviewNavigation(unittest.TestCase):
             self.assertEqual(self.nav.volume, limit)
         self.nav.navigate('red')
         self.assertEqual(self.nav.channel, 0)
-        self.assertEqual(self.nav.page, Page.LIVE)
+        self.assertEqual(self.nav.page, Page.HOME)
+        self.assertFalse(self.nav.adjusting)
 
     def test_paused_recording_survives_call(self):
         self.nav.toggle_tv()
@@ -156,7 +173,7 @@ class SettingsAccess(unittest.TestCase):
                 self.assertFalse(app.settings_open)
                 self.assertEqual(preview.nav.selection, 1)
                 self.assertEqual(app.model.config['carousel_portraits'], count)
-                self.assertEqual(len(preview.images), 4)
+                self.assertEqual(len(preview.images), 5)
 
     def test_visible_card_counts(self):
         from tests.support.terminal.tv_preview import Preview
@@ -166,7 +183,7 @@ class SettingsAccess(unittest.TestCase):
             preview = Preview(app)
             def centres():
                 return [preview.canvas.coords(item) for item in preview.canvas.find_all()
-                        if preview.canvas.type(item) == 'image']
+                        if preview.canvas.type(item) == 'image' and 'card-frame' not in preview.canvas.gettags(item)]
             home = centres()
             preview.press('left')
             self.assertEqual(centres(), home)
@@ -193,15 +210,49 @@ class SettingsAccess(unittest.TestCase):
             self.assertEqual(app.language, 'fr')
             self.assertEqual(len(preview.logos), len(CHANNELS))
             self.assertTrue(all(logo.getbbox() for logo in preview.logos))
-            for key in ('green', 'green', 'incoming', 'red', 'red', 'red', 'right',
+            for key in ('green', 'green', 'incoming', 'red', 'red', 'right',
                         'green', 'green', 'right', 'green'):
                 preview.press(key)
                 pump(app)
                 self.assertTrue(app.connectivity.winfo_ismapped())
-                if key != 'incoming':
+                if app.model.state == State.HOME and preview.nav.page == Page.LIVE:
+                    self.assertTrue(app.root.attributes('-fullscreen'))
+                    self.assertFalse(preview.clock.winfo_ismapped())
+                    self.assertEqual([preview.canvas.type(item) for item in preview.canvas.find_all()],
+                                     ['image', 'polygon'])
+                elif key != 'incoming':
+                    self.assertFalse(app.root.attributes('-fullscreen'))
                     self.assertTrue(preview.clock.winfo_ismapped())
                     self.assertIn(':', preview.clock.cget('text'))
                     self.assertTrue(preview.canvas.find_withtag('status-strip'))
+
+    def test_standby_consumes_early_and_held_keys_then_wakes_on_channels(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            commands = []
+            preview = Preview(app, commands.append)
+            preview.press('left')
+            enter = SimpleNamespace(keysym='Return')
+            arrow = SimpleNamespace(keysym='Right')
+            preview.key(enter)
+            self.assertEqual(preview.nav.page, Page.POWER)
+            with patch('time.monotonic', return_value=preview.wake_after-.01):
+                preview.key(arrow)
+            with patch('time.monotonic', return_value=preview.wake_after):
+                preview.key(arrow)
+                preview.key(enter)
+                self.assertEqual(commands, ['standby'])
+                preview.release_enter(enter)
+                preview.release_blocked(arrow)
+                preview.key(arrow)
+                preview.key(arrow)
+            self.assertEqual(commands, ['standby', 'wake'])
+            self.assertEqual(preview.nav.page, Page.HOME)
+            self.assertEqual(MENU[preview.nav.selection], Page.CHANNELS)
 
     def test_call_interrupts_hold(self):
         from types import SimpleNamespace
@@ -216,3 +267,19 @@ class SettingsAccess(unittest.TestCase):
             preview.release_escape(escape)
             self.assertIsNone(app.settings_hold.started)
             self.assertEqual(app.model.state, State.RINGING)
+
+
+class HdmiPowerTest(unittest.TestCase):
+    def test_only_directed_tv_power_and_source_commands(self):
+        from unittest.mock import Mock, call
+        from tests.support.terminal.tv_power import HdmiPower
+
+        transport = Mock(address='1.0.0.0')
+        power = HdmiPower(transport)
+        power.standby()
+        power.wake()
+        self.assertEqual(transport.run.call_args_list, [
+            call(power.cancel, '--to', '0', '--standby'),
+            call(power.cancel, '--to', '0', '--image-view-on'),
+            call(power.cancel, '--active-source', 'phys-addr=1.0.0.0'),
+        ])

@@ -1776,21 +1776,23 @@ The preview uses 25 French TNT channel identities and fictional programmes.
 The date and clock follow local time. The guide starts at the half-hour
 containing launch time and stays fixed for repeatable tests. Calls and
 Settings use the existing Terminal language controls. TV labels stay French.
-F2 switches between the four fixed home cards and the existing contacts-first
+F2 switches between the five fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
 Hold Esc (red) for seven seconds on home or contacts to open Settings.
 The progress display starts after two seconds. The portrait count controls the
-Family calls carousel. Home always shows four fixed cards with a moving frame.
+Family calls carousel. Home always shows five fixed cards with a moving frame.
 The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
 * TV channels shows seven cards above the current and next programmes.
   Each line gives the start time, full duration in minutes and title for the
   highlighted channel. Enter watches the selected channel.
-  Use the arrows to change channels during playback or Enter to browse again.
-  Space opens the simulated volume control. Space or Esc closes it.
+  Live channels fill the screen without overlays. Use the arrows to change
+  channels or hold Space while pressing them for simulated volume. Enter
+  and Esc both return directly to home, including after tuning from the guide.
+  The previous window mode is restored. The TV menus omit keyboard hints.
 * TV guide uses a simulated schedule. Move between now/next rows with the
   arrows. Enter opens five programme cards at a time. Enter on Now tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
@@ -1803,6 +1805,14 @@ and system information pages.
   Press I while browsing or watching to simulate an incoming call from Alice.
   Enter answers and Esc declines or ends the call. Check that playback returns
   to the same scene and a paused recording stays paused.
+
+* Éteindre la TV simulates TV standby with a black screen. A new button
+  press after two seconds wakes to home with Chaînes TV selected. Earlier
+  presses and held repeats are consumed. Incoming calls wake the preview.
+
+On a Linux test terminal, explicitly add `--hdmi-cec` to send real standby
+and wake commands via the connected HDMI adapter using cec-ctl. The default
+preview does not send them. This action leaves the host running.
 
 The preview substitutes hardware and services. It does not tune broadcasts,
 store recordings, produce TV audio, time-shift live video or place real calls.

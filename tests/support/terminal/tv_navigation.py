@@ -13,9 +13,10 @@ class Page(Enum):
     PROGRAMMES = 'Programmes'
     LIVE = 'En direct'
     PLAYER = 'Lecture'
+    POWER = 'Éteindre la TV'
 
 
-MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY)
+MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER)
 
 
 class Navigation:
@@ -26,7 +27,6 @@ class Navigation:
         self.selection = self.channel = self.row = self.slot = self.recording = 0
         self.volume = 50
         self.adjusting = self.paused = False
-        self.previous = Page.CHANNELS
         self.recordings = library()
         self.dialog = ()
         self.choice = 0
@@ -39,6 +39,10 @@ class Navigation:
             return schedule(self.row)[self.slot]
         return schedule(self.channel)[0]
 
+    def wake(self) -> None:
+        self.page = Page.HOME
+        self.selection = MENU.index(Page.CHANNELS)
+
     def toggle_tv(self) -> None:
         if self.model.state != State.HOME:
             return
@@ -48,7 +52,10 @@ class Navigation:
         self.dialog = ()
 
     def navigate(self, key: str) -> None:
-        if self.adjusting:
+        if self.page == Page.LIVE and key in ('green', 'red'):
+            self.adjusting = False
+            self.page = Page.HOME
+        elif self.adjusting:
             if key in ('left', 'right'):
                 self.volume = max(0, min(100, self.volume + (-5 if key == 'left' else 5)))
             else:
@@ -66,7 +73,7 @@ class Navigation:
         if self.dialog:
             self.dialog = ()
         elif self.enabled:
-            self.page = {Page.PLAYER: Page.RECORDINGS, Page.LIVE: self.previous,
+            self.page = {Page.PLAYER: Page.RECORDINGS,
                          Page.PROGRAMMES: Page.GUIDE}.get(self.page, Page.HOME)
 
     def move(self, step: int) -> None:
@@ -95,12 +102,10 @@ class Navigation:
         elif self.page == Page.PROGRAMMES and self.slot:
             self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record',))
         elif self.page in (Page.CHANNELS, Page.PROGRAMMES):
-            self.previous = self.page
             self.channel = self.row
             self.page = Page.LIVE
         elif self.page == Page.LIVE:
-            self.row = self.channel
-            self.page = Page.CHANNELS
+            self.page = Page.HOME
         elif self.page == Page.RECORDINGS and self.recordings:
             self.offer(('Cancel recording',) if self.programme.future else ('Play', 'Delete'))
         elif self.page == Page.PLAYER:

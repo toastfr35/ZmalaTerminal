@@ -1,13 +1,17 @@
 """Run with python -m tests.support.terminal.tv_preview from the repository root."""
+import argparse
+from contextlib import nullcontext
 from datetime import datetime
+import sys
 import time
 import tkinter as tk
-from PIL import ImageTk
+from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import channel_logo, landscape, menu_art
 from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
+from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
 from zmala_terminal.common.carousel import carousel_contacts
 from zmala_terminal.common.local_settings import FIELDS, SETTINGS_PAGES, SettingsDraft
@@ -26,7 +30,12 @@ def preview_draft() -> SettingsDraft:
 
 
 class Preview:
-    def __init__(self, app):
+    def __init__(self, app, send_power=None):
+        self.send_power = send_power
+        self.pending_power = None
+        self.wake_after = 0
+        self.blocked_keys = set()
+        self.power_error = None
         self.app = app
         contacts = app.model.config['contacts']
         extra = [dict(contacts[0], id=name, name=name.title(), sip_uri=f'sip:{name}@family.test')
@@ -48,12 +57,15 @@ class Preview:
                  font=('Segoe UI', 23)).place(relx=.5, rely=.5, anchor='center')
         self.last_frame = time.monotonic()
         self.banner_until = 0
+        self.restore_window = False
         app.configuration = MemoryConfiguration(app.model.config, app.test_directory/'ringtones')
         app.new_settings_draft = preview_draft
         self.app.action = self.simulate
         self.escape_down = False
         self.enter_down = False
+        app.root.bind('<KeyRelease>', self.release_blocked, add='+')
         app.root.bind('<KeyRelease-Return>', self.release_enter)
+        app.root.bind('<KeyRelease-space>', self.release_volume)
         app.root.bind('<KeyRelease-Escape>', self.release_escape)
         app.root.bind('<FocusOut>', self.focus_lost)
         app.root.protocol('WM_DELETE_WINDOW', app.root.quit)
@@ -62,7 +74,18 @@ class Preview:
         self.draw()
         self.tick()
 
+    def release_blocked(self, event):
+        self.blocked_keys.discard(event.keysym)
+
     def key(self, event):
+        if event.keysym in self.blocked_keys:
+            return
+        if self.nav.page == Page.POWER and event.keysym in KEYS:
+            if event.keysym == 'Return' and self.enter_down:
+                return
+            self.blocked_keys.add(event.keysym)
+            self.press(KEYS[event.keysym])
+            return
         if event.keysym == 'Return':
             if self.enter_down:
                 return
@@ -75,13 +98,18 @@ class Preview:
                     self.app.model.state == State.HOME and not self.app.settings_open):
                 self.app.settings_hold.start(time.monotonic())
                 return
+        if self.nav.page == Page.LIVE and event.keysym == 'space' and self.nav.adjusting:
+            return
         if event.keysym == 'F11':
+            if self.nav.page in (Page.LIVE, Page.POWER):
+                return
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
         elif event.keysym in KEYS:
             self.press(KEYS[event.keysym])
 
     def release_escape(self, event):
+        self.release_blocked(event)
         self.escape_down = False
         hold = self.app.settings_hold
         if hold.started is None:
@@ -98,9 +126,18 @@ class Preview:
             self.draw()
 
     def release_enter(self, event):
+        self.release_blocked(event)
         self.enter_down = False
 
+    def release_volume(self, event):
+        self.release_blocked(event)
+        if self.nav.page == Page.LIVE:
+            self.nav.adjusting = False
+
     def focus_lost(self, event):
+        self.blocked_keys.clear()
+        if self.nav.page == Page.LIVE:
+            self.nav.adjusting = False
         self.enter_down = False
         self.escape_down = False
         if self.app.settings_hold.started is not None:
@@ -117,7 +154,42 @@ class Preview:
         elif action in ('decline', 'end'):
             self.app.model.ended()
 
+    def power(self, action: str) -> None:
+        if self.send_power:
+            self.pending_power = self.send_power(action)
+        if action == 'standby':
+            self.wake_after = time.monotonic()+2
+        else:
+            self.nav.wake()
+
+    def poll_power(self) -> None:
+        if not self.pending_power or not self.pending_power.done():
+            return
+        error = self.pending_power.exception()
+        self.pending_power = None
+        if error:
+            self.nav.wake()
+            self.power_error = 'Erreur HDMI-CEC · Appuyez pour réessayer'
+            self.draw()
+
     def press(self, key: str) -> None:
+        if self.power_error:
+            self.power_error = None
+            if key != 'incoming':
+                self.power('wake')
+                self.draw()
+                return
+        if self.nav.page == Page.POWER:
+            if key == 'incoming':
+                self.power('wake')
+            elif time.monotonic() < self.wake_after:
+                return
+            else:
+                self.power('wake')
+                self.draw()
+                return
+        if self.pending_power and key != 'incoming' and self.app.model.state == State.HOME:
+            return
         model = self.app.model
         self.app.cancel_settings_hold()
         if self.app.settings_open and key != 'incoming':
@@ -134,10 +206,19 @@ class Preview:
                 self.app.press(key)
         else:
             self.nav.navigate(key)
+            if self.nav.page == Page.POWER:
+                self.power('standby')
         self.draw()
 
     def draw(self) -> None:
         root = self.app.root
+        if self.nav.page in (Page.LIVE, Page.POWER):
+            if not root.attributes('-fullscreen'):
+                self.restore_window = True
+                root.attributes('-fullscreen', True)
+        elif self.restore_window:
+            self.restore_window = False
+            root.attributes('-fullscreen', False)
         mode = 'activée' if self.nav.enabled else 'désactivée'
         root.title(f'Zmala Terminal   ·   TV {mode}   ·   Entrée   Échap   Espace = volume   I = appel   F2 = TV   F11 = plein écran')
         if (self.app.settings_open or self.app.settings_hold.capturing or
@@ -150,8 +231,17 @@ class Preview:
         self.canvas.tk.call('raise', self.canvas._w)
         self.canvas.delete('all')
         self.images.clear()
+        self.frames = []
         self.w, self.h = root.winfo_width(), root.winfo_height()
         self.scale = min(self.w/1280, self.h/720)
+        if self.nav.page == Page.POWER:
+            self.clock.place_forget()
+            self.canvas.create_rectangle(0, 0, self.w, self.h, fill='black', outline='')
+            return
+        if self.nav.page == Page.LIVE:
+            self.clock.place_forget()
+            self.playback()
+            return
         self.app.draw_connectivity(True)
         self.app.top.lift()
         self.clock.place(x=0, y=0, width=self.app.status_width, height=60)
@@ -182,43 +272,56 @@ class Preview:
 
     def home(self):
         w, h = self.w, self.h
-        colours = ('#124579', '#12524f', '#502578', '#80382a')
+        colours = ('#124579', '#12524f', '#502578', '#80382a', '#193a64')
         for i, item in enumerate(MENU):
-            x = w*(.1475+i*.235)
-            width = .213*w
-            y = h*.49
-            self.tile((x, y), (width, width*1.025), (colours[i], i == self.nav.selection))
-            self.picture((x, y-width*.179), self.art[item], (width, width*2/3))
-            self.label((x, y+width*.332), item.value, (28, FG))
-        self.footer('Ouvrir', 'Maintenir Échap   Réglages')
+            x = w*(.116+i*.192)
+            width = .171*w
+            y = h*.55
+            self.tile((x, y), (width, width*1.12), (colours[i], i == self.nav.selection))
+            self.cover((x, y-width*.226), self.art[item], (width, width*2/3))
+            self.label((x, y+width*.335), item.value, (23, FG))
+        if self.power_error:
+            self.label((w*.5, h*.84), self.power_error, (26, RED))
+
+    def cover(self, point, source, size):
+        width, height = map(int, size)
+        radius = round(20*self.scale)
+        mask = Image.new('L', (width*3, height*3))
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, width*3-1, height*3+radius*3), radius*3, fill=255)
+        artwork = source.resize((width, height))
+        artwork.putalpha(mask.resize(artwork.size, Image.Resampling.LANCZOS))
+        self.picture(point, artwork, artwork.size)
 
     def tile(self, centre, size, style):
-        x, y = centre
-        width, height = size
+        width, height = map(int, size)
         fill, active = style
-        left, top = x-width/2, y-height/2
+        pad = round(9*self.scale)
+        radius = round(20*self.scale)
+        bounds = width+2*pad, height+2*pad
+        frame = Image.new('RGB', (bounds[0]*3, bounds[1]*3), NIGHT)
+        pen = ImageDraw.Draw(frame)
+
+        def rounded(inset, colour):
+            edge = 3*inset
+            pen.rounded_rectangle((edge, edge, frame.width-edge-1, frame.height-edge-1),
+                                  (radius+pad-inset)*3, fill=colour)
         if active:
-            pad = 7*self.scale
-            self.canvas.create_rectangle(left-pad, top-pad, left+width+pad, top+height+pad,
-                                         outline=ACCENT, width=5*self.scale)
-        self.canvas.create_rectangle(left, top, left+width, top+height, fill=fill, outline='')
+            rounded(0, ACCENT)
+            rounded(round(5*self.scale), NIGHT)
+        rounded(pad, fill)
+        photo = ImageTk.PhotoImage(frame.resize(bounds, Image.Resampling.LANCZOS))
+        self.frames.append(photo)
+        self.canvas.create_image(*centre, image=photo, tags='card-frame')
 
     def logo(self, index, point, bounds):
         image = self.logos[index]
         ratio = min(bounds[0]/image.width, bounds[1]/image.height)
         self.picture(point, image, (image.width*ratio, image.height*ratio))
 
-    def footer(self, action, back='Échap   Retour'):
-        y = self.h*.9
-        self.label((self.w*.18, y), '‹   ›   Choisir', (25, FG))
-        if action:
-            self.label((self.w*.48, y), 'Entrée   '+action, (25, GREEN))
-        self.label((self.w*.80, y), back, (24, RED))
-
     def channels(self):
         w, h = self.w, self.h
         row = self.nav.row
-        centre = h*.342
+        centre = h*.40
         for i, channel in enumerate(carousel_contacts(range(len(CHANNELS)), row, 7)):
             x = w*(.08+.14*i)
             self.tile((x, centre), (w*.12, w*.145), (PANEL, i == 3))
@@ -226,9 +329,8 @@ class Preview:
             name = CHANNELS[channel][0]
             self.label((x, centre+w*.037), name, (17 if len(name)>11 else 21, FG))
         current, following = now_and_next(row)
-        self.label((w*.5, h*.605), current, (38, FG))
-        self.label((w*.5, h*.713), following, (33, MUTED))
-        self.footer('Regarder')
+        self.label((w*.5, h*.695), current, (38, FG))
+        self.label((w*.5, h*.803), following, (33, MUTED))
 
     def programmes(self):
         w, h = self.w, self.h
@@ -242,13 +344,12 @@ class Preview:
             colour = FG if i == slot else MUTED
             self.label((x, h*.293), show.start.strftime('%H:%M') if i else 'En cours', (26, colour))
             self.tile((x, h*.496), (w*.165, w*.145), (PANEL, i == slot))
-            self.picture((x, h*.496-w*.026), self.scenes[(row+i) % len(self.scenes)], (w*.165, w*.093))
+            self.cover((x, h*.496-w*.026), self.scenes[(row+i) % len(self.scenes)], (w*.165, w*.093))
             self.label((x, h*.496+w*.046), show.title, (21, FG))
             if show in self.nav.recordings:
                 self.label((x, h*.69), '●  Programmé', (20, RED))
         show = self.nav.programme
-        self.label((w*.5, h*.78), f'{show.start:%H:%M}    ·    {show.title}', (32, FG))
-        self.footer('Regarder' if not slot else 'Gérer' if show in self.nav.recordings else 'Enregistrer')
+        self.label((w*.5, h*.82), f'{show.start:%H:%M}    ·    {show.title}', (32, FG))
 
     def listings(self):
         guide = self.nav.page == Page.GUIDE
@@ -259,7 +360,6 @@ class Preview:
         self.label((self.w*.5, self.h*.163), self.nav.page.value, (40, FG))
         if not rows:
             self.label((self.w*.5, self.h*.48), 'Aucun enregistrement', (34, MUTED))
-            self.footer('')
             return
         self.table_row(.252, titles, (23, MUTED))
         start = max(0, min(selected-2, len(rows)-5))
@@ -270,7 +370,6 @@ class Preview:
             if guide:
                 self.logo(i, (.097*self.w, y*self.h), (.075*self.w, .06*self.h))
             self.table_row(y, rows[i], (25, FG if selected == i else MUTED))
-        self.footer('Programmes' if guide else 'Gérer')
 
     def table_row(self, y, values, style):
         for x, text in zip((.24, .52, .81), values):
@@ -295,21 +394,23 @@ class Preview:
             self.canvas.create_rectangle(x-w*.12, h*.56, x+w*.12, h*.68, fill=PANEL,
                                          outline=ACCENT if i == self.nav.choice else PANEL, width=4)
             self.label((x, h*.62), labels[action], (28, FG))
-        self.label((w*.5, h*.755), 'Entrée   Valider       ·       Échap   Retour', (23, GREEN))
 
 
     def playback(self):
         w, h = self.w, self.h
         recording = self.nav.page == Page.PLAYER
         index = self.nav.programme.channel
-        self.picture((w/2, h/2), self.scenes[index % len(self.scenes)], (w, h))
-        self.logo(index, (w*.91, 72+h*.075), (w*.1, h*.09))
+        scene = self.scenes[index % len(self.scenes)]
+        self.picture((w/2, h/2), ImageOps.fit(scene, (w, h)), (w, h))
         self.canvas.create_polygon(0, 0, 0, 0, 0, 0, fill='#fff4de', tags='sail')
-        name, _, following = CHANNELS[index]
+        self.advance(0)
+        if not recording:
+            return
+        self.logo(index, (w*.91, 72+h*.075), (w*.1, h*.09))
         title = self.nav.programme.title
         self.canvas.create_rectangle(0, h*.74, w, h, fill=NIGHT, outline='', tags='banner')
-        first = 'En pause' if recording and self.nav.paused else 'Enregistrement' if recording else name
-        detail = 'Entrée   Lecture / pause' if recording else f'Ensuite   {following}      ·      Entrée   Chaînes'
+        first = 'En pause' if self.nav.paused else 'Enregistrement'
+        detail = 'Entrée   Lecture / pause'
         if self.nav.adjusting:
             first, detail = 'Volume', f'‹   {self.nav.volume}%   ›'
         self.canvas.create_text(w/2, h*.82, text=f'{first}    ·    {title}', fill=FG,
@@ -317,7 +418,6 @@ class Preview:
         self.canvas.create_text(w/2, h*.93, text=f'{detail}      ·      Échap   Retour', fill=GREEN,
                                 font=('Segoe UI', -int(25*self.scale)), tags='banner')
         self.banner_until = time.monotonic()+5
-        self.advance(0)
 
     def advance(self, elapsed):
         recording = self.nav.page == Page.PLAYER
@@ -328,11 +428,12 @@ class Preview:
         x = self.w*(.18 + self.positions[source] % 32 / 50)
         y = .695*self.h
         self.canvas.coords('sail', x, y, x, y-.14*self.h, x+.042*self.w, y)
-        if not self.nav.adjusting and not (recording and self.nav.paused) and time.monotonic() > self.banner_until:
+        if recording and not self.nav.adjusting and not self.nav.paused and time.monotonic() > self.banner_until:
             self.canvas.itemconfigure('banner', state='hidden')
 
     def tick(self):
         now = time.monotonic()
+        self.poll_power()
         self.app.server_seen = now
         stamp = french_date(datetime.now())
         if stamp != self.clock_text:
@@ -353,6 +454,11 @@ class Preview:
 
 
 if __name__ == '__main__':
-    with terminal_fixture() as (terminal, _):
-        Preview(terminal)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--hdmi-cec', action='store_true', help='Send TV power commands on Linux')
+    options = parser.parse_args()
+    if options.hdmi_cec and sys.platform != 'linux':
+        parser.error('--hdmi-cec requires Linux')
+    with terminal_fixture() as (terminal, _), (hdmi_commands() if options.hdmi_cec else nullcontext()) as send:
+        Preview(terminal, send)
         terminal.run()
