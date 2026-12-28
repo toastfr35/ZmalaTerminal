@@ -1,21 +1,48 @@
-"""In-memory listings for a fixed preview evening."""
+"""French TNT sample listings anchored to the start of the preview."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-NOW = datetime.now().replace(hour=19, minute=0, second=0, microsecond=0)
+START = datetime.now()
+NOW = START.replace(minute=30 if START.minute >= 30 else 0, second=0, microsecond=0)
 CHANNELS = (
-    ('Lakeside', 'The Lake District', 'Evening news'),
-    ('Coast TV', 'Sunset coast', 'The quiz'),
-    ('North Star', 'Northern lights', 'Wild Britain'),
-    ('Garden TV', 'Green spaces', 'Garden rescue'),
-    ('City One', 'London life', 'Food market'),
-    ('Voyage', 'Island hopping', 'Across Spain'),
-    ('The Arts', 'Jazz night', 'The gallery'),
-    ('Heritage', 'Old railways', 'Castle secrets'),
-    ('Atlas', 'Mountain trails', 'The blue planet'),
+    ('TF1', 'Le défi du soir', 'Le journal'),
+    ('France 2', 'À vous de jouer', 'La météo'),
+    ('France 3', 'Nos régions', 'Ici Bretagne'),
+    ('France 4', 'Le petit cirque', 'En scène'),
+    ('France 5', 'Terres de France', 'Le grand débat'),
+    ('M6', 'À table !', 'Les chefs'),
+    ('ARTE', 'Les Alpes', 'Sur le Rhin'),
+    ('LCP', 'En séance', 'Paroles de ville'),
+    ('W9', 'Le hit du jour', 'Jeu de piste'),
+    ('TMC', 'En coulisses', 'Le plateau'),
+    ('TFX', 'Entre amis', 'Un air de fête'),
+    ('Gulli', 'Les explorateurs', 'Le club'),
+    ('BFMTV', 'Le direct', 'Éco du soir'),
+    ('CNEWS', 'Le point info', 'Face à face'),
+    ('LCI', 'Grand format', 'Le monde'),
+    ('franceinfo', 'Le fil info', 'Le décryptage'),
+    ('CStar', 'Le concert', 'Les clips'),
+    ('T18', 'Portraits', 'Nos histoires'),
+    ('NOVO19', 'Près de chez vous', 'En balade'),
+    ('TF1 Séries Films', 'Les voisins', 'Une enquête'),
+    ('L’Équipe', 'Le match', 'Les résultats'),
+    ('6ter', 'À la campagne', 'Les artisans'),
+    ('RMC Story', 'En immersion', 'Sur la route'),
+    ('RMC Découverte', 'Les bâtisseurs', 'Grands travaux'),
+    ('RMC Life', 'Le jardin', 'En cuisine'),
 )
-LATER = ('Open road', 'Waterways', 'Summer skies', 'Book club', 'Chamber music',
-         'Night trains', 'New horizons', 'The lighthouse', 'Late edition')
+LOGOS = ('tf1 france-2 france-3 france-4 france-5 m6 arte lcp w9 tmc tfx gulli bfm-tv '
+         'c-news lci franceinfo c-star t18 novo19 tf1-series-films lequipe 6ter rmc-story '
+         'rmc-decouverte rmc-life').split()
+LATER = ('Grand large', 'Au fil de l’eau', 'Ciel d’été', 'Bouquinistes', 'En musique',
+         'Train de nuit', 'Horizons', 'Le phare', 'Dernière édition')
+DAYS = ('lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.')
+MONTHS = 'janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.'.split()
+
+
+def french_date(moment: datetime) -> str:
+    return f'{DAYS[moment.weekday()]} {moment.day} {MONTHS[moment.month-1]}   {moment:%H:%M}'
+
 
 
 @dataclass(frozen=True)
@@ -40,6 +67,6 @@ def schedule(channel: int) -> tuple[Programme, ...]:
 
 
 def library() -> list[Programme]:
-    return [schedule(2)[2], Programme(5, NOW-timedelta(hours=2), 'River journey'),
-            Programme(0, NOW-timedelta(days=1), 'The highlands'),
-            Programme(1, NOW-timedelta(days=2), 'Secret beaches')]
+    return [schedule(2)[2], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône'),
+            Programme(0, NOW-timedelta(days=1), 'Les sommets'),
+            Programme(1, NOW-timedelta(days=2), 'Plages secrètes')]

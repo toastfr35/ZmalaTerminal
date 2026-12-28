@@ -5,14 +5,14 @@ from zmala_terminal.common.model import State
 
 
 class Page(Enum):
-    HOME = 'Home'
-    CHANNELS = 'TV channels'
-    GUIDE = 'TV guide'
-    RECORDINGS = 'Recordings'
-    FAMILY = 'Family calls'
-    PROGRAMMES = 'Programme guide'
-    LIVE = 'Live TV'
-    PLAYER = 'Playback'
+    HOME = 'Accueil'
+    CHANNELS = 'Chaînes TV'
+    GUIDE = 'Guide TV'
+    RECORDINGS = 'Enregistrements'
+    FAMILY = 'Appels famille'
+    PROGRAMMES = 'Programmes'
+    LIVE = 'En direct'
+    PLAYER = 'Lecture'
 
 
 MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY)
