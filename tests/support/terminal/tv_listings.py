@@ -94,6 +94,6 @@ def now_and_next(channel: int) -> tuple[str, str]:
 
 
 def library() -> list[Programme]:
-    return [schedule(2)[2], schedule(1)[0], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône'),
+    return [schedule(2)[2], schedule(1)[0], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône, de la source à la mer'),
             Programme(0, NOW-timedelta(days=1), 'Les sommets'),
             Programme(1, NOW-timedelta(days=2), 'Plages secrètes')]

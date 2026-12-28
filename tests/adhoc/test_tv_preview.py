@@ -312,6 +312,12 @@ class SettingsAccess(unittest.TestCase):
                 canvas = preview.canvas
                 rows = canvas.find_withtag('recording-row')
                 self.assertEqual(len(rows), len(preview.images))
+                titles = canvas.find_withtag('recording-title')
+                self.assertEqual(len(titles), len(rows))
+                for title in titles:
+                    left, _, right, _ = canvas.bbox(title)
+                    self.assertGreater(left, .285*preview.w)
+                    self.assertLess(right, .815*preview.w)
                 self.assertEqual(len({canvas.itemcget(row, 'fill') for row in rows}), 3)
                 preview.press('right')
 

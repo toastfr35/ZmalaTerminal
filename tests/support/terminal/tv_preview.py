@@ -422,7 +422,8 @@ class Preview:
         if not rows:
             self.label((self.w*.5, self.h*.48), 'Aucun enregistrement', (34, MUTED))
             return
-        columns = (.30, .565, .83)
+        dividers = (.135, .285, .815)
+        columns = (.21, .55, .885)
         for x, title in zip(columns, ('Date et heure', 'Programme', 'État'), strict=True):
             self.label((x*self.w, self.h*.255), title, (23, MUTED))
         start = max(0, min(selected-2, len(rows)-5))
@@ -439,11 +440,15 @@ class Preview:
             self.canvas.create_rectangle(.025*self.w, y-.047*self.h, .955*self.w, y+.047*self.h,
                                          fill=colour, outline=ACCENT if selected == i else '',
                                          width=4, tags='recording-row')
-            self.logo(show.channel, (.09*self.w, y), (.098*self.w, .066*self.h))
-            for x in (.155, .44, .695):
+            self.logo(show.channel, (.08*self.w, y), (.088*self.w, .066*self.h))
+            for x in dividers:
                 self.canvas.create_line(x*self.w, y-.043*self.h, x*self.w, y+.043*self.h, fill=NIGHT)
-            for x, value in zip(columns, (french_date(show.start), show.title, status), strict=True):
-                self.label((x*self.w, y), value, (25, FG))
+            date_x, title_x, status_x = columns
+            self.label((date_x*self.w, y-.018*self.h), french_day(show.start), (20, FG))
+            self.label((date_x*self.w, y+.018*self.h), f'{show.start:%H:%M}', (21, FG))
+            self.canvas.create_text(title_x*self.w, y, text=show.title, fill=FG,
+                                    font=('Segoe UI', -round(25*self.scale), 'bold'), tags='recording-title')
+            self.label((status_x*self.w, y), status, (22, FG))
 
     def dialog(self):
         w, h = self.w, self.h
