@@ -5,14 +5,15 @@ from PIL import ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import landscape, menu_art
-from tests.support.terminal.tv_navigation import MENU, PROGRAMMES, Navigation, Page
+from tests.support.terminal.tv_listings import CHANNELS, schedule
+from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.ui_fixture import terminal_fixture
 from zmala_terminal.common.carousel import carousel_contacts
 from zmala_terminal.common.local_settings import FIELDS, SETTINGS_PAGES, SettingsDraft
 from zmala_terminal.common.model import State
 from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 
-KEYS = {'Left': 'left', 'Right': 'right', 'Return': 'green', 'Escape': 'red',
+KEYS = {'Left': 'left', 'Right': 'right', 'Up': 'left', 'Down': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
 NIGHT = '#0c1120'
 
@@ -26,14 +27,18 @@ def preview_draft() -> SettingsDraft:
 class Preview:
     def __init__(self, app):
         self.app = app
+        contacts = app.model.config['contacts']
+        extra = [dict(contacts[0], id=name, name=name.title(), sip_uri=f'sip:{name}@family.test')
+                 for name in ('david', 'emma')]
+        app.model.configure(dict(app.model.config, contacts=contacts+extra))
         self.nav = Navigation(app.model)
         self.nav.toggle_tv()
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.art = dict(zip(MENU, menu_art(), strict=True))
-        self.scenes = [landscape(i) for i in range(len(PROGRAMMES))]
+        self.scenes = [landscape(i) for i in range(len(CHANNELS))]
         self.images = []
-        self.positions = {(page, i): 0.0 for page in (Page.CHANNELS, Page.PLAYER)
-                          for i in range(len(PROGRAMMES))}
+        self.positions = {(page, i): 0.0 for page in (Page.LIVE, Page.PLAYER)
+                          for i in range(len(CHANNELS))}
         tk.Label(app.video, text='Simulated family call   ·   Esc to end', bg=NIGHT, fg=FG,
                  font=('Segoe UI', 23)).place(relx=.5, rely=.5, anchor='center')
         self.last_frame = time.monotonic()
@@ -42,6 +47,8 @@ class Preview:
         app.new_settings_draft = preview_draft
         self.app.action = self.simulate
         self.escape_down = False
+        self.enter_down = False
+        app.root.bind('<KeyRelease-Return>', self.release_enter)
         app.root.bind('<KeyRelease-Escape>', self.release_escape)
         app.root.bind('<FocusOut>', self.focus_lost)
         app.root.protocol('WM_DELETE_WINDOW', app.root.quit)
@@ -51,6 +58,10 @@ class Preview:
         self.tick()
 
     def key(self, event):
+        if event.keysym == 'Return':
+            if self.enter_down:
+                return
+            self.enter_down = True
         if event.keysym == 'Escape':
             if self.escape_down:
                 return
@@ -81,7 +92,11 @@ class Preview:
         else:
             self.draw()
 
+    def release_enter(self, event):
+        self.enter_down = False
+
     def focus_lost(self, event):
+        self.enter_down = False
         self.escape_down = False
         if self.app.settings_hold.started is not None:
             self.app.cancel_settings_hold()
@@ -133,10 +148,16 @@ class Preview:
         self.scale = min(self.w/1280, self.h/720)
         if self.nav.page == Page.HOME:
             self.home()
-        elif self.nav.page in (Page.GUIDE, Page.RECORDINGS, Page.LIST):
+        elif self.nav.page == Page.CHANNELS:
+            self.channels()
+        elif self.nav.page == Page.PROGRAMMES:
+            self.programmes()
+        elif self.nav.page in (Page.GUIDE, Page.RECORDINGS):
             self.listings()
         else:
             self.playback()
+        if self.nav.dialog:
+            self.dialog()
 
     def label(self, point, title, style):
         size, color = style
@@ -149,73 +170,115 @@ class Preview:
         self.canvas.create_image(*point, image=photo)
 
     def home(self):
-        w, h, s = self.w, self.h, self.scale
-        self.label((w/2, h*.15), 'Zmala', (52, FG))
-        slots = SettingsDraft.value(self.app.model.config, 'carousel_portraits')
-        cards = carousel_contacts(MENU, self.nav.selection, slots)
-        centres = (.18, .50, .82) if slots == 3 else (.08, .205, .50, .735, .91)
-        widths = (428, 292) if slots == 3 else (300, 188)
-        for offset, item in enumerate(cards):
-            if item is None:
-                continue
-            distance = offset - slots//2
-            x, y = w*centres[offset], h*.45
-            active = distance == 0
-            width = (widths[0] if active else widths[1])*s
-            height = width*.61
-            if active:
-                self.canvas.create_rectangle(x-width/2-9, y-height/2-9, x+width/2+9, y+height/2+9,
-                                             outline=ACCENT, width=5*s)
-            self.picture((x, y), self.art[item], (width, height))
-            self.label((x, y + widths[0]*s*.305 + 59*s), item.value, (38, FG) if active else (26, MUTED))
-        for i in range(len(MENU)):
-            x, y = w/2+(i-1.5)*26*s, h*.82
-            self.canvas.create_oval(x-6*s, y-6*s, x+6*s, y+6*s, outline='',
-                                    fill=ACCENT if i == self.nav.selection else '#51617b')
-        self.label((w*.24, h*.92), '‹   ›   Choose', (26, FG))
-        self.label((w*.46, h*.92), 'Enter   Open', (26, GREEN))
-        self.label((w*.74, h*.92), 'Hold Esc   Settings', (26, RED))
+        w, h = self.w, self.h
+        self.label((w/2, h*.19), 'Zmala', (56, FG))
+        for i, item in enumerate(MENU):
+            x = w*(.155+i*.23)
+            self.card((x, h*.46), self.art[item], (.205*w, i == self.nav.selection))
+            self.label((x, h*.67), item.value, (32, FG))
+        self.footer('Open', 'Hold Esc   Settings')
+
+    def card(self, centre, source, layout):
+        width, active = layout
+        x, y = centre
+        height = width*.61
+        if active:
+            pad = 7*self.scale
+            self.canvas.create_rectangle(x-width/2-pad, y-height/2-pad, x+width/2+pad, y+height/2+pad,
+                                         outline=ACCENT, width=5*self.scale)
+        self.picture(centre, source, (width, height))
+
+    def footer(self, action, back='Esc   Back'):
+        y = self.h*.915
+        self.label((self.w*.2, y), '‹   ›   Choose', (25, FG))
+        if action:
+            self.label((self.w*.5, y), 'Enter   '+action, (25, GREEN))
+        self.label((self.w*.8, y), back, (25, RED))
+
+    def channels(self):
+        w, h = self.w, self.h
+        row = self.nav.row
+        self.label((w*.5, h*.14), 'TV channels', (48, FG))
+        for i, channel in enumerate(carousel_contacts(range(len(CHANNELS)), row, 7)):
+            x = w*(.08+.14*i)
+            self.card((x, h*.425), self.scenes[channel], (w*.12, i == 3))
+            self.label((x, h*.575), CHANNELS[channel][0], (23, FG if i == 3 else MUTED))
+            self.label((x, h*.28), str(channel+1), (26, ACCENT if i == 3 else MUTED))
+        self.label((w*.5, h*.74), 'Now    ·    '+CHANNELS[row][1], (36, FG))
+        self.footer('Watch')
+
+    def programmes(self):
+        w, h = self.w, self.h
+        row, slot = self.nav.row, self.nav.slot
+        self.label((w*.5, h*.12), CHANNELS[row][0], (48, FG))
+        shows = schedule(row)
+        start = max(0, min(slot-2, len(shows)-5))
+        for i in range(start, start+5):
+            show = shows[i]
+            x = w*(.12+.19*(i-start))
+            colour = FG if i == slot else MUTED
+            self.label((x, h*.265), show.start.strftime('%H:%M') if i else 'Now', (27, colour))
+            self.card((x, h*.435), self.scenes[(row+i) % len(CHANNELS)], (w*.165, i == slot))
+            self.label((x, h*.6), show.title, (23, colour))
+            if show in self.nav.recordings:
+                self.label((x, h*.67), '●  Scheduled', (20, RED))
+        show = self.nav.programme
+        self.label((w*.5, h*.78), f'{show.start:%H:%M}    ·    {show.title}', (34, FG))
+        self.footer('Watch' if not slot else 'Manage' if show in self.nav.recordings else 'Record')
 
     def listings(self):
-        w, h = self.w, self.h
-        guide = self.nav.page != Page.RECORDINGS
-        selected = self.nav.guide if guide else self.nav.recording
-        self.label((w*.5, h*.12), self.nav.page.value, (48, FG))
-        if self.nav.page == Page.LIST:
-            for i, (name, programme, _) in enumerate(PROGRAMMES):
-                x = w*(.19+i*.31)
-                self.picture((x, h*.43), self.scenes[i], (w*.28, w*.1575))
-                self.label((x, h*.65), f'{i+1}   {name}', (34, ACCENT if i == selected else FG))
-                self.label((x, h*.73), programme, (24, MUTED))
-                if i == selected:
-                    self.canvas.create_rectangle(x-w*.145, h*.43-w*.084, x+w*.145, h*.43+w*.084,
-                                                 outline=ACCENT, width=5)
-        else:
-            self.rows(guide, selected)
-        self.label((w*.24, h*.9), '‹   ›   Choose', (26, FG))
-        self.label((w*.5, h*.9), 'Enter   Watch' if guide else 'Enter   Play', (26, GREEN))
-        self.label((w*.76, h*.9), 'Esc   Back', (26, RED))
+        guide = self.nav.page == Page.GUIDE
+        selected = self.nav.row if guide else self.nav.recording
+        rows = ([(f'{i+1}   {name}', title, following) for i, (name, title, following) in enumerate(CHANNELS)]
+                if guide else [(f'{show.start:%a %d %b   %H:%M}', show.title,
+                                'Scheduled' if show.future else 'Recorded') for show in self.nav.recordings])
+        titles = ('Channel', 'Now   19:00', 'Next   19:30') if guide else ('Date and time', 'Programme', 'Status')
+        self.label((self.w*.5, self.h*.10), self.nav.page.value, (44, FG))
+        if not rows:
+            self.label((self.w*.5, self.h*.48), 'No recordings', (36, MUTED))
+            self.footer('')
+            return
+        self.label((self.w*.88, self.h*.1), f'{selected+1} / {len(rows)}', (23, MUTED))
+        self.table_row(.206, titles, (23, MUTED))
+        start = max(0, min(selected-2, len(rows)-5))
+        for i in range(start, min(start+5, len(rows))):
+            y = .305+(i-start)*.118
+            self.canvas.create_rectangle(.045*self.w, (y-.049)*self.h, .955*self.w, (y+.049)*self.h,
+                                         fill=PANEL, outline=ACCENT if selected == i else PANEL, width=4)
+            self.table_row(y, rows[i], (28, FG if selected == i else MUTED))
+        self.footer('Programmes' if guide else 'Manage')
 
-    def rows(self, guide, selected):
+    def table_row(self, y, values, style):
+        for x, text in zip((.21, .52, .81), values):
+            self.label((x*self.w, y*self.h), text, style)
+
+    def dialog(self):
         w, h = self.w, self.h
-        titles = ('Channel', 'Now', 'Next') if guide else ('Channel', 'Programme', 'Recorded')
-        for x, title in zip((.2, .5, .8), titles):
-            self.label((x*w, h*.26), title, (25, MUTED))
-        for i, (name, programme, following) in enumerate(PROGRAMMES):
-            y = h*(.39+i*.16)
-            self.canvas.create_rectangle(.05*w, y-.069*h, .95*w, y+.069*h,
-                                         fill=PANEL, outline=ACCENT if i == selected else PANEL, width=4)
-            row = (f'{i+1}   {name}', programme, following if guide else ('Yesterday', 'Monday', 'Sunday')[i])
-            for x, text in zip((.2, .5, .8), row):
-                self.label((x*w, y), text, (30, FG if i == selected else MUTED))
+        show = self.nav.programme
+        prompt = 'Schedule recording?' if self.nav.dialog == ('Record',) else 'Manage recording'
+        if 'Confirm' in self.nav.dialog:
+            prompt = 'Cancel recording?' if show.future else 'Delete recording?'
+        self.canvas.create_rectangle(0, 0, w, h, fill='black', stipple='gray75')
+        self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
+        self.label((w*.5, h*.275), prompt, (40, FG))
+        self.label((w*.5, h*.39), show.title, (34, FG))
+        self.label((w*.5, h*.47), f'{show.station}    ·    {show.start:%a %d %b   %H:%M}', (26, MUTED))
+        for i, action in enumerate(self.nav.dialog):
+            x = w*(.5 if len(self.nav.dialog)==1 else .365+.27*i)
+            self.canvas.create_rectangle(x-w*.12, h*.56, x+w*.12, h*.68, fill=PANEL,
+                                         outline=ACCENT if i == self.nav.choice else PANEL, width=4)
+            self.label((x, h*.62), action, (28, FG))
+        self.label((w*.5, h*.755), 'Enter   Select       ·       Esc   Back', (23, GREEN))
+
 
     def playback(self):
         w, h = self.w, self.h
         recording = self.nav.page == Page.PLAYER
-        index = self.nav.recording if recording else self.nav.channel
+        index = self.nav.programme.channel
         self.picture((w/2, h/2), self.scenes[index], (w, h))
         self.canvas.create_polygon(0, 0, 0, 0, 0, 0, fill='#fff4de', tags='sail')
-        name, title, following = PROGRAMMES[index]
+        name, _, following = CHANNELS[index]
+        title = self.nav.programme.title
         self.canvas.create_rectangle(0, h*.74, w, h, fill=NIGHT, outline='', tags='banner')
         first = 'Paused' if recording and self.nav.paused else 'Recording' if recording else f'{index+1}   {name}'
         detail = 'Enter   Play / pause' if recording else f'Next   {following}      ·      Enter   Channels'
@@ -230,7 +293,7 @@ class Preview:
 
     def advance(self, elapsed):
         recording = self.nav.page == Page.PLAYER
-        index = self.nav.recording if recording else self.nav.channel
+        index = self.nav.programme.channel
         source = self.nav.page, index
         if not (recording and self.nav.paused):
             self.positions[source] += elapsed
@@ -251,7 +314,7 @@ class Preview:
             self.app.draw_avatar(self.app.model.selected)
         if self.app.model.state == State.RINGING:
             self.app.animate_ringing(now)
-        elif self.app.model.state == State.HOME and self.nav.page in (Page.CHANNELS, Page.PLAYER):
+        elif self.app.model.state == State.HOME and self.nav.page in (Page.LIVE, Page.PLAYER):
             self.advance(now-self.last_frame)
         self.last_frame = now
         self.app.root.after(33, self.tick)
