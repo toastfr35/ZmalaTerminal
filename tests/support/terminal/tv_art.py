@@ -43,7 +43,7 @@ ASSETS = Path(__file__).with_name('tv_assets')
 
 def menu_art() -> list[Image.Image]:
     return [Image.open(ASSETS/f'{key}.png').convert('RGB')
-            for key in ('channels', 'guide', 'recordings', 'family', 'power')]
+            for key in ('channels', 'recordings', 'family', 'power')]
 
 
 def channel_logo(key: str) -> Image.Image:

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import ASSETS, channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, french_day, now_and_next, schedule
+from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, french_day, header_date, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
@@ -20,7 +20,10 @@ from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 
 KEYS = {'Left': 'left', 'Right': 'right', 'Up': 'left', 'Down': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
+SLIDE_KEYS = {'Prior': 'left', 'Next': 'right', 'Left': 'left', 'Right': 'right'}
+SLIDE_HOLD_SECONDS = .65
 NIGHT = '#0c1120'
+SELECTED_ACTION = '#10583c'
 GUIDE_GREYS = ('#202226', '#2c2e32')
 
 
@@ -31,7 +34,9 @@ def preview_draft() -> SettingsDraft:
 
 
 class Preview:
-    def __init__(self, app, send_power=None):
+    def __init__(self, app, send_power=None, *, presenter=False):
+        self.presenter = presenter
+        self.slide_started = {}
         self.send_power = send_power
         self.pending_power = None
         self.wake_after = 0
@@ -52,6 +57,8 @@ class Preview:
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.linen = Image.open(ASSETS/'linen.png').convert('RGB')
         self.backdrop = None
+        self.cassette = Image.open(ASSETS/'vhs.png').convert('RGBA')
+        self.marker = None
         self.art = dict(zip(MENU, menu_art(), strict=True))
         self.scenes = [landscape(i) for i in range(9)]
         self.images = []
@@ -69,7 +76,6 @@ class Preview:
         self.enter_down = False
         app.root.bind('<KeyRelease>', self.release_blocked, add='+')
         app.root.bind('<KeyRelease-Return>', self.release_enter)
-        app.root.bind('<KeyRelease-space>', self.release_volume)
         app.root.bind('<KeyRelease-Escape>', self.release_escape)
         app.root.bind('<FocusOut>', self.focus_lost)
         app.root.protocol('WM_DELETE_WINDOW', app.root.quit)
@@ -80,9 +86,23 @@ class Preview:
 
     def release_blocked(self, event):
         self.blocked_keys.discard(event.keysym)
+        started = self.slide_started.pop(event.keysym, None)
+        if started is not None:
+            direction = SLIDE_KEYS[event.keysym]
+            if time.monotonic()-started >= SLIDE_HOLD_SECONDS:
+                self.press('green' if direction == 'right' else 'red')
+            else:
+                self.press(direction)
 
     def key(self, event):
         if event.keysym in self.blocked_keys:
+            return
+        if self.presenter and event.keysym in SLIDE_KEYS:
+            if self.nav.page == Page.POWER:
+                self.blocked_keys.add(event.keysym)
+                self.press(SLIDE_KEYS[event.keysym])
+            else:
+                self.slide_started.setdefault(event.keysym, time.monotonic())
             return
         if self.nav.page == Page.POWER and event.keysym in KEYS:
             if event.keysym == 'Return' and self.enter_down:
@@ -98,24 +118,21 @@ class Preview:
             if self.escape_down:
                 return
             self.escape_down = True
-            if (self.nav.page in (Page.HOME, Page.FAMILY) and
+            if (not self.nav.adjusting and self.nav.page in (Page.HOME, Page.FAMILY) and
                     self.app.model.state == State.HOME and not self.app.settings_open):
                 self.app.settings_hold.start(time.monotonic())
                 return
-        if self.nav.page == Page.LIVE and event.keysym == 'space' and self.nav.adjusting:
-            return
+        if event.keysym == 'space':
+            self.blocked_keys.add('space')
         if event.keysym == 'F11':
             if self.nav.page in (Page.LIVE, Page.POWER):
                 return
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
         elif (event.keysym in ('Prior', 'Next') and self.nav.page == Page.PROGRAMMES
-              and self.app.model.state == State.HOME and not self.nav.dialog):
+              and not self.nav.adjusting and self.app.model.state == State.HOME and not self.nav.dialog):
             self.nav.jump_day(1 if event.keysym == 'Next' else -1)
             self.draw()
-        elif (event.keysym in ('Up', 'Down') and self.nav.page == Page.CHANNELS
-              and self.app.model.state == State.HOME):
-            self.press(event.keysym.lower())
         elif event.keysym in KEYS:
             self.press(KEYS[event.keysym])
 
@@ -140,15 +157,12 @@ class Preview:
         self.release_blocked(event)
         self.enter_down = False
 
-    def release_volume(self, event):
-        self.release_blocked(event)
-        if self.nav.page == Page.LIVE:
-            self.nav.adjusting = False
-
     def focus_lost(self, event):
+        self.slide_started.clear()
         self.blocked_keys.clear()
-        if self.nav.page == Page.LIVE:
+        if self.nav.adjusting:
             self.nav.adjusting = False
+            self.app.volume_control.dismiss()
         self.enter_down = False
         self.escape_down = False
         if self.app.settings_hold.started is not None:
@@ -209,19 +223,35 @@ class Preview:
         elif key == 'toggle':
             self.nav.toggle_tv()
         elif key == 'incoming':
+            self.slide_started.clear()
             if model.incoming('alice', 'family.test'):
                 self.nav.adjusting = False
+        elif self.nav.adjusting or key == 'middle':
+            self.nav.navigate(key)
+            self.draw_volume()
+            return
         elif model.state != State.HOME or (
                 self.nav.page == Page.FAMILY and (key != 'red' or not self.nav.enabled)):
-            if key != 'middle':
-                self.app.press(key)
+            self.app.press(key)
         else:
             self.nav.navigate(key)
             if self.nav.page == Page.POWER:
                 self.power('standby')
         self.draw()
 
+    def draw_volume(self):
+        control = self.app.volume_control
+        if self.nav.adjusting:
+            control.level = self.nav.volume
+            control.draw()
+        elif control.canvas is not None:
+            control.dismiss()
+
     def draw(self) -> None:
+        self.draw_screen()
+        self.draw_volume()
+
+    def draw_screen(self) -> None:
         root = self.app.root
         if self.nav.page in (Page.LIVE, Page.POWER):
             if not root.attributes('-fullscreen'):
@@ -231,6 +261,8 @@ class Preview:
             self.restore_window = False
             root.attributes('-fullscreen', False)
         mode = 'activée' if self.nav.enabled else 'désactivée'
+        if self.presenter:
+            mode += '   ·   Presenter+'
         root.title(f'Zmala Terminal   ·   TV {mode}   ·   Entrée   Échap   Espace = volume   I = appel   F2 = TV   F11 = plein écran')
         if (self.app.settings_open or self.app.settings_hold.capturing or
                 self.app.model.state != State.HOME or self.nav.page == Page.FAMILY):
@@ -259,12 +291,10 @@ class Preview:
         self.app.top.lift()
         mark = self.station_marks[self.nav.row] if self.nav.page == Page.PROGRAMMES else ''
         self.clock.configure(image=mark, compound='left', padx=24 if mark else 6)
-        self.clock.place(x=0, y=0, width=self.app.status_width+120, height=60)
+        self.clock.place(x=0, y=0, height=60)
         self.clock.lift()
         if self.nav.page == Page.HOME:
             self.home()
-        elif self.nav.page == Page.CHANNELS:
-            self.channels()
         elif self.nav.page == Page.PROGRAMMES:
             self.programmes()
         elif self.nav.page == Page.GUIDE:
@@ -295,10 +325,10 @@ class Preview:
 
     def home(self):
         w, h = self.w, self.h
-        colours = ('#124579', '#12524f', '#502578', '#80382a', '#193a64')
+        colours = ('#124579', '#502578', '#80382a', '#193a64')
         for i, item in enumerate(MENU):
-            x = w*(.116+i*.192)
-            width = .171*w
+            x = w*(.14+i*.24)
+            width = min(.215*w, .49*h)
             y = h*.55
             self.tile((x, y), (width, width*1.12), (colours[i], i == self.nav.selection))
             self.cover((x, y-width*.226), self.art[item], (width, width*2/3))
@@ -345,24 +375,10 @@ class Preview:
         ratio = min(bounds[0]/image.width, bounds[1]/image.height)
         self.picture(point, image, (image.width*ratio, image.height*ratio))
 
-    def channels(self):
-        w, h = self.w, self.h
-        pitch = (h*.80-72)/3
-        for channel, (name, _, _) in enumerate(CHANNELS):
-            row, column = divmod(channel, GRID_COLUMNS)
-            x = w*(.08+.14*column)
-            y = 72+(row+.5)*pitch
-            self.tile((x, y), (w*.12, pitch-26*self.scale), (PANEL, channel == self.nav.row))
-            self.logo(channel, (x, y-pitch*.095), (w*.098, pitch*.46))
-            self.label((x, y+pitch*.27), name, (17 if len(name)>11 else 21, FG))
-        current, following = now_and_next(self.nav.row)
-        self.label((w*.5, h*.85), current, (29, FG))
-        self.label((w*.5, h*.925), following, (26, MUTED))
-
     def programmes(self):
         shows = schedule(self.nav.row, self.nav.moment)
-        columns = (.115, .269, .386, .54, .807)
-        self.guide_headings(columns, ('Jour', 'Début', 'Fin', 'Durée', 'Titre'))
+        columns = (.115, .269, .392, .679)
+        self.guide_headings(columns, ('Jour', 'Début', 'Durée', 'Titre'))
         rows = self.guide_rows(len(shows), self.nav.slot)
         for day, group in groupby(rows, key=lambda row: shows[row[0]].start.date()):
             visible = list(group)
@@ -371,12 +387,11 @@ class Preview:
                 show = shows[index]
                 current = show.on_air(self.nav.moment)
                 fill = '#16483f' if current else colour
-                self.guide_band((y, pitch), (.327, .445, .635), (fill, index == self.nav.slot))
-                values = (f'{show.start:%H:%M}', f'{show.end:%H:%M}',
-                          show.duration_label(self.nav.moment), show.title)
+                self.guide_band((y, pitch), (.327, .457), (fill, index == self.nav.slot))
+                values = (f'{show.start:%H:%M}', show.duration_label(self.nav.moment), show.title)
                 self.guide_cells((y, pitch), columns[1:], values)
                 if show in self.nav.recordings:
-                    self.canvas.create_oval(self.w*.93-6, y-6, self.w*.93+6, y+6, fill=RED, outline='')
+                    self.recording_marker(y, pitch)
             top = visible[0][1]-pitch/2+2
             bottom = visible[-1][1]+pitch/2-2
             self.canvas.create_rectangle(.021*self.w, top, .209*self.w, bottom,
@@ -385,14 +400,21 @@ class Preview:
                                     fill=FG, font=('Segoe UI', -min(25, round(self.w*.022)), 'bold'),
                                     tags='day-label')
 
+    def recording_marker(self, y, pitch):
+        height = min(round(pitch-7), round(self.w*.042))
+        if self.marker is None or self.marker.height() != height:
+            size = round(height*1.5), height
+            self.marker = ImageTk.PhotoImage(self.cassette.resize(size, Image.Resampling.LANCZOS))
+        self.canvas.create_image(self.w*.917, y, image=self.marker, tags='recording-marker')
+
     def guide(self):
-        columns = (.335, .747)
+        columns = (.376, .762)
         self.guide_headings(columns, ('En ce moment', 'Ensuite'))
         for index, y, pitch in self.guide_rows(len(CHANNELS), self.nav.row):
-            self.guide_band((y, pitch), (.137, .54), (GUIDE_GREYS[index % 2], index == self.nav.row))
-            self.logo(index, (.077*self.w, y), (.091*self.w, pitch-12))
+            self.guide_band((y, pitch), (.085, .195, .557), (GUIDE_GREYS[index % 2], index == self.nav.row))
+            self.logo(index, (.14*self.w, y), (.091*self.w, pitch-12))
             current, following = schedule(index, self.nav.moment)[:2]
-            self.guide_cells((y, pitch), columns, (current.title, following.title))
+            self.guide_cells((y, pitch), (.053, *columns), (str(index+1), current.title, following.title))
 
     def guide_headings(self, columns, titles):
         for x, title in zip(columns, titles, strict=True):
@@ -402,8 +424,7 @@ class Preview:
     def guide_rows(self, count, selected):
         top = 116
         available = self.h-top-12
-        minimum_height = 55 if self.nav.page == Page.GUIDE else 45
-        visible = min(count, max(1, available//minimum_height))
+        visible = min(count, 8 if self.nav.page == Page.GUIDE else max(1, available//45))
         pitch = available/visible
         start = max(0, min(selected-visible//2, count-visible))
         self.scroll_indicator((top, available), (start, visible, count))
@@ -477,25 +498,39 @@ class Preview:
 
     def dialog(self):
         w, h = self.w, self.h
-        labels = {'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
-                  'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Déprogrammer'}
+        labels = {'Watch': 'Regarder', 'See guide': 'Voir le guide', 'Skip': 'Ne pas enregistrer',
+                  'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Supprimer', 'Record': 'Enregistrer',
+                  'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Annuler\nl’enregistrement',
+                  'Keep recording': 'Maintenir\nl’enregistrement'}
         show = self.nav.programme
-        prompt = 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
-        if 'Confirm' in self.nav.dialog:
-            prompt = 'Annuler cet enregistrement ?' if show.start > self.nav.moment else 'Supprimer cet enregistrement ?'
-            if show.on_air(self.nav.moment):
-                prompt = 'Arrêter et supprimer cet enregistrement ?'
         self.canvas.create_rectangle(0, 72, w, h, fill='black', stipple='gray75')
-        self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
-        self.label((w*.5, h*.275), prompt, (40, FG))
-        self.label((w*.5, h*.39), show.title, (34, FG))
-        self.label((w*.5, h*.47), f'{show.station}    ·    {french_date(show.start)}', (26, MUTED))
+        self.tile((w*.5, h*.5), (w*.68, h*.66), (NIGHT, True))
+        channel_dialog = self.nav.page == Page.GUIDE
+        self.logo(show.channel, (w*.5, h*(.272 if channel_dialog else .237)), (w*.16, h*(.125 if channel_dialog else .095)))
+        if not channel_dialog:
+            self.label((w*.5, h*.335), self.recording_prompt(show), (34, FG))
+        self.label((w*.5, h*(.39 if channel_dialog else .414)), show.title, (31, FG))
+        detail = (f'Chaîne {show.channel+1}    ·    {show.start:%H:%M} – {show.end:%H:%M}' if channel_dialog
+                  else french_date(show.start))
+        self.label((w*.5, h*.483), detail, (26, MUTED))
         for i, action in enumerate(self.nav.dialog):
-            x = w*(.5 if len(self.nav.dialog)==1 else .365+.27*i)
-            self.canvas.create_rectangle(x-w*.12, h*.56, x+w*.12, h*.68, fill=PANEL,
-                                         outline=ACCENT if i == self.nav.choice else PANEL, width=4)
-            self.label((x, h*.62), labels[action], (28, FG))
+            active = i == self.nav.choice
+            x = w*(.5 if len(self.nav.dialog) == 1 else .35+.30*i)
+            centre = (x, h*.62)
+            self.tile(centre, (w*.27, h*.12), (SELECTED_ACTION if active else PANEL, active))
+            self.canvas.create_text(*centre, text=labels[action], fill=FG, justify='center',
+                                    font=('Segoe UI', -int(26*self.scale), 'bold'))
+        self.tile((w*.5, h*.758), (w*.15, h*.077), ('#a32436', False))
+        self.label((w*.5, h*.758), 'Retour', (22, FG))
 
+    def recording_prompt(self, show):
+        if 'Cancel recording' in self.nav.dialog:
+            return 'Enregistrement programmé'
+        if 'Confirm' in self.nav.dialog:
+            if show.on_air(self.nav.moment):
+                return 'Arrêter et supprimer cet enregistrement ?'
+            return 'Supprimer cet enregistrement ?'
+        return 'Programmer cet enregistrement ?' if 'Record' in self.nav.dialog else 'Gérer l’enregistrement'
 
     def playback(self):
         w, h = self.w, self.h
@@ -512,8 +547,6 @@ class Preview:
         self.canvas.create_rectangle(0, h*.74, w, h, fill=NIGHT, outline='', tags='banner')
         first = 'En pause' if self.nav.paused else 'Enregistrement'
         detail = 'Entrée   Lecture / pause'
-        if self.nav.adjusting:
-            first, detail = 'Volume', f'‹   {self.nav.volume}%   ›'
         self.canvas.create_text(w/2, h*.82, text=f'{first}    ·    {title}', fill=FG,
                                 font=('Segoe UI', -int(37*self.scale), 'bold'), tags='banner')
         self.canvas.create_text(w/2, h*.93, text=f'{detail}      ·      Échap   Retour', fill=GREEN,
@@ -529,7 +562,7 @@ class Preview:
         x = self.w*(.18 + self.positions[source] % 32 / 50)
         y = .695*self.h
         self.canvas.coords('sail', x, y, x, y-.14*self.h, x+.042*self.w, y)
-        if recording and not self.nav.adjusting and not self.nav.paused and time.monotonic() > self.banner_until:
+        if recording and not self.nav.paused and time.monotonic() > self.banner_until:
             self.canvas.itemconfigure('banner', state='hidden')
 
     def tick(self):
@@ -537,12 +570,12 @@ class Preview:
         self.poll_power()
         self.app.server_seen = now
         moment = datetime.now()
-        stamp = french_date(moment)
+        stamp = header_date(moment)
         if stamp != self.clock_text:
             self.clock_text = stamp
             self.clock.configure(text=stamp, anchor='w')
             self.nav.update_clock(moment)
-            if self.nav.page in (Page.GUIDE, Page.PROGRAMMES, Page.CHANNELS, Page.RECORDINGS):
+            if self.nav.page in (Page.GUIDE, Page.PROGRAMMES, Page.RECORDINGS):
                 self.draw()
         self.app.drain_messages()
         self.app.tick_settings_access(now)
@@ -561,9 +594,18 @@ class Preview:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--hdmi-cec', action='store_true', help='Send TV power commands on Linux')
+    parser.add_argument('--presenter', action='store_true', help='Use slide key taps and holds for remote testing')
     options = parser.parse_args()
     if options.hdmi_cec and sys.platform != 'linux':
         parser.error('--hdmi-cec requires Linux')
     with terminal_fixture() as (terminal, _), (hdmi_commands() if options.hdmi_cec else nullcontext()) as send:
-        Preview(terminal, send)
-        terminal.run()
+        Preview(terminal, send, presenter=options.presenter)
+        buttons = None
+        if options.presenter and sys.platform == 'win32':
+            from tests.support.terminal.tv_presenter import PresenterButtons
+            buttons = PresenterButtons(terminal.root)
+        try:
+            terminal.run()
+        finally:
+            if buttons:
+                buttons.close()

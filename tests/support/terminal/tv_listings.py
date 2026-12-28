@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 
 START = datetime.now()
 NOW = START.replace(minute=30 if START.minute >= 30 else 0, second=0, microsecond=0)
-GRID_COLUMNS = 7
 CHANNELS = (
     ('TF1', 'Le défi du soir', 'Le journal'),
     ('France 2', 'À vous de jouer', 'La météo'),
@@ -34,12 +33,18 @@ LOGOS = ('tf1 france-2 france-3 france-4 france-5 m6 arte lcp w9 tmc tfx gulli b
          'c-news lci franceinfo c-star t18 novo19 tf1-series-films lequipe').split()
 LATER = ('Grand large', 'Au fil de l’eau', 'Ciel d’été', 'Bouquinistes', 'En musique',
          'Train de nuit', 'Horizons', 'Le phare', 'Dernière édition')
+FULL_DAYS = 'lundi mardi mercredi jeudi vendredi samedi dimanche'.split()
+FULL_MONTHS = 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre'.split()
 DAYS = ('lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.')
 MONTHS = 'janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.'.split()
 
 
 def french_day(moment: datetime) -> str:
     return f'{DAYS[moment.weekday()]} {moment.day} {MONTHS[moment.month-1]}'
+
+
+def header_date(moment: datetime) -> str:
+    return f'{FULL_DAYS[moment.weekday()]} {moment.day} {FULL_MONTHS[moment.month-1]}   {moment:%H:%M}'
 
 
 def french_date(moment: datetime) -> str:
@@ -68,7 +73,7 @@ class Programme:
     def duration_label(self, moment: datetime) -> str:
         if self.on_air(moment):
             remaining = ceil((self.end-moment).total_seconds()/60)
-            return f'Reste {remaining} min'
+            return f'+ {remaining} min'
         return f'{self.minutes} min'
 
 
@@ -98,14 +103,6 @@ def week(channel: int, start: datetime, offset: int) -> tuple[Programme, ...]:
         shows.append(show)
         start = show.end
     return tuple(shows)
-
-
-def now_and_next(channel: int, moment: datetime = START) -> tuple[str, str]:
-    def line(show: Programme) -> str:
-        return f'{show.start:%H:%M} - {show.minutes} minutes : {show.title}'
-
-    current, following = schedule(channel, moment)[:2]
-    return line(current), line(following)
 
 
 def library() -> list[Programme]:
