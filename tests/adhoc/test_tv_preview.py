@@ -3,7 +3,7 @@ import sys
 import unittest
 from datetime import timedelta
 
-from tests.support.terminal.tv_listings import CHANNELS, NOW, now_and_next, schedule
+from tests.support.terminal.tv_listings import CHANNELS, NOW, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from zmala_terminal.common.model import TerminalModel, State
 
@@ -11,6 +11,29 @@ from zmala_terminal.common.model import TerminalModel, State
 class PreviewNavigation(unittest.TestCase):
     def setUp(self):
         self.nav = Navigation(TerminalModel())
+
+    def open_schedule(self):
+        self.nav.toggle_tv()
+        for key in ('green', 'green', 'right', 'green'):
+            self.nav.navigate(key)
+
+    def test_channel_options_preserve_the_selected_station(self):
+        self.nav.toggle_tv()
+        self.nav.open()
+        self.nav.move(9)
+        for keys in [('red',), ('left', 'green')]:
+            self.nav.open()
+            self.assertEqual(self.nav.dialog, ('Watch', 'See guide', 'Back'))
+            self.assertEqual(self.nav.programme.station, 'TMC')
+            for key in keys:
+                self.nav.navigate(key)
+            self.assertFalse(self.nav.dialog)
+            self.assertEqual(self.nav.row, 9)
+            self.assertEqual(self.nav.page, Page.GUIDE)
+        self.nav.open()
+        self.nav.open()
+        self.assertEqual(self.nav.page, Page.LIVE)
+        self.assertEqual(self.nav.channel, 9)
 
     def test_disabled_stays_on_family(self):
         self.nav.back()
@@ -22,7 +45,7 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_carousel_order_and_wrap(self):
         self.nav.toggle_tv()
-        for page in (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER):
+        for page in (Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER):
             self.nav.open()
             self.assertEqual(self.nav.page, page)
             self.nav.back()
@@ -31,22 +54,6 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.selection, 0)
         self.nav.navigate('left')
         self.assertEqual(MENU[self.nav.selection], Page.POWER)
-
-    def test_single_grid_wraps_across_rows_and_columns(self):
-        self.nav.toggle_tv()
-        self.nav.open()
-        for key, expected in [('left', 20), ('down', 6), ('right', 7), ('up', 0), ('up', 14)]:
-            self.nav.navigate(key)
-            self.assertEqual(self.nav.row, expected)
-        self.nav.open()
-        self.assertEqual(self.nav.channel, 14)
-
-    def test_channel_summary_matches_guide(self):
-        for index, (_, current, following) in enumerate(CHANNELS):
-            with self.subTest(channel=index):
-                self.assertEqual(now_and_next(index), (
-                    f'{NOW:%H:%M} - 30 minutes : {current}',
-                    f'{schedule(index)[1].start:%H:%M} - 30 minutes : {following}'))
 
     def test_remaining_minutes_round_up_and_advance_at_the_end(self):
         current, following = schedule(0)[:2]
@@ -58,10 +65,7 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(following.duration_label(current.end), 'Reste 30 min')
 
     def test_rollover_keeps_the_selected_programme_and_expires_booking_dialog(self):
-        self.nav.toggle_tv()
-        self.nav.move(1)
-        self.nav.open()
-        self.nav.open()
+        self.open_schedule()
         self.nav.move(2)
         selected = self.nav.programme
         self.nav.open()
@@ -82,10 +86,7 @@ class PreviewNavigation(unittest.TestCase):
             self.assertTrue(all(a.end == b.start for a, b in zip(shows, shows[1:])))
 
     def test_day_navigation_and_booking_at_the_end_of_the_week(self):
-        self.nav.toggle_tv()
-        self.nav.move(1)
-        self.nav.open()
-        self.nav.open()
+        self.open_schedule()
         self.nav.jump_day(-1)
         self.assertEqual(self.nav.slot, 0)
         self.nav.jump_day(1)
@@ -102,9 +103,10 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_guide_tunes_and_returns(self):
         self.nav.toggle_tv()
-        self.nav.navigate('right')
         self.nav.open()
         self.nav.navigate('left')
+        self.nav.open()
+        self.nav.move(1)
         self.nav.open()
         self.assertEqual(self.nav.page, Page.PROGRAMMES)
         self.nav.open()
@@ -115,10 +117,7 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.row, len(CHANNELS)-1)
 
     def test_schedule_and_cancel_in_library(self):
-        self.nav.toggle_tv()
-        self.nav.move(1)
-        self.nav.open()
-        self.nav.open()
+        self.open_schedule()
         self.nav.move(1)
         show = self.nav.programme
         self.nav.open()
@@ -143,7 +142,7 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_delete_requires_confirmation_and_empty_list_is_safe(self):
         self.nav.toggle_tv()
-        self.nav.move(2)
+        self.nav.move(1)
         self.nav.open()
         self.nav.recordings = self.nav.recordings[-1:]
         self.nav.open()
@@ -156,26 +155,24 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.recordings, [])
         self.assertEqual(self.nav.dialog, ())
 
-    def test_live_returns_home_from_both_sources(self):
-        for source in (Page.CHANNELS, Page.GUIDE):
-            for key in ('green', 'red'):
-                with self.subTest(source=source, key=key):
-                    self.nav = Navigation(TerminalModel())
-                    self.nav.toggle_tv()
-                    self.nav.selection = MENU.index(source)
-                    self.nav.open()
-                    if source == Page.GUIDE:
-                        self.nav.open()
-                    self.nav.open()
-                    self.nav.move(1)
-                    self.nav.navigate(key)
-                    self.assertEqual(self.nav.page, Page.HOME)
-                    self.assertEqual(MENU[self.nav.selection], source)
-                    self.nav.open()
-                    self.assertEqual(self.nav.row, 1)
+    def test_live_returns_home_and_guide_remembers_channel(self):
+        for key in ('green', 'red'):
+            with self.subTest(key=key):
+                nav = Navigation(TerminalModel())
+                nav.toggle_tv()
+                for _ in range(3):
+                    nav.navigate('green')
+                self.assertEqual(nav.page, Page.LIVE)
+                nav.move(1)
+                nav.navigate(key)
+                self.assertEqual(nav.page, Page.HOME)
+                nav.open()
+                self.assertEqual(nav.page, Page.GUIDE)
+                self.assertEqual(nav.row, 1)
 
     def test_volume_captures_arrows_and_back(self):
         self.nav.toggle_tv()
+        self.nav.open()
         self.nav.open()
         self.nav.open()
         self.nav.navigate('middle')
@@ -190,7 +187,7 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_in_progress_recording_requires_confirmation_to_stop(self):
         self.nav.toggle_tv()
-        self.nav.move(2)
+        self.nav.move(1)
         self.nav.open()
         self.nav.move(1)
         show = self.nav.programme
@@ -208,7 +205,7 @@ class PreviewNavigation(unittest.TestCase):
 
     def test_paused_recording_survives_call(self):
         self.nav.toggle_tv()
-        self.nav.move(2)
+        self.nav.move(1)
         self.nav.open()
         self.nav.move(2)
         self.nav.open()
@@ -253,7 +250,7 @@ class SettingsAccess(unittest.TestCase):
                 self.assertFalse(app.settings_open)
                 self.assertEqual(preview.nav.selection, 1)
                 self.assertEqual(app.model.config['carousel_portraits'], count)
-                self.assertEqual(len(preview.images), 5)
+                self.assertEqual(len(preview.images), 4)
 
     def test_visible_card_counts(self):
         from tests.support.terminal.tv_preview import Preview
@@ -270,21 +267,13 @@ class SettingsAccess(unittest.TestCase):
             self.assertEqual(centres(), home)
             preview.press('right')
             preview.press('green')
-            grid = centres()
-            self.assertEqual(len(grid), 21)
-            self.assertEqual(len({x for x, _ in grid}), 7)
-            self.assertEqual(len({y for _, y in grid}), 3)
-            preview.press('down')
-            self.assertEqual(centres(), grid)
-            preview.press('up')
-            preview.press('right')
-            labels = [preview.canvas.itemcget(item, 'text') for item in preview.canvas.find_all()
-                      if preview.canvas.type(item) == 'text']
-            self.assertNotIn('Chaînes TV', labels)
-            self.assertEqual([label for label in labels if ' minutes ' in label], list(now_and_next(1)))
-            preview.press('red')
-            preview.press('right')
+            self.assertEqual(len(home), 4)
+            self.assertEqual(preview.nav.page, Page.GUIDE)
             preview.press('green')
+            labels = {preview.canvas.itemcget(item, 'text') for item in preview.canvas.find_all()
+                      if preview.canvas.type(item) == 'text'}
+            self.assertTrue({'Regarder', 'Voir le guide', 'Retour'} <= labels)
+            preview.press('right')
             preview.press('green')
             self.assertEqual(len(preview.canvas.find_withtag('guide-row')), 13)
             self.assertTrue(preview.clock.cget('image'))
@@ -293,18 +282,24 @@ class SettingsAccess(unittest.TestCase):
             preview.press('red')
             self.assertFalse(preview.clock.cget('image'))
 
-    def test_guide_rows_respond_to_height_and_track_the_visible_range(self):
+    def test_eight_numbered_guide_rows_track_the_visible_range(self):
         from tests.support.terminal.tv_preview import NIGHT, Preview
         from tests.support.terminal.ui_fixture import pump, terminal_fixture
 
         with terminal_fixture() as (app, _):
             preview = Preview(app)
-            preview.press('right')
             preview.press('green')
             canvas = preview.canvas
             pump(app)
             rows = len(canvas.find_withtag('guide-row'))
-            self.assertEqual(rows, 10)
+            self.assertEqual(rows, 8)
+
+            def numbers():
+                return [canvas.itemcget(item, 'text') for item in canvas.find_all()
+                        if canvas.type(item) == 'text' and canvas.coords(item)[0] < .085*preview.w]
+
+            self.assertEqual(numbers(), [str(i) for i in range(1, 9)])
+
             def row_colours():
                 return [canvas.itemcget(row, 'fill') for row in canvas.find_withtag('guide-row')]
 
@@ -318,7 +313,7 @@ class SettingsAccess(unittest.TestCase):
                 preview.press('left')
             self.assertEqual(len(preview.images), rows)
             dividers = canvas.find_withtag('guide-divider')
-            self.assertEqual(len(dividers), rows*2)
+            self.assertEqual(len(dividers), rows*3)
             self.assertTrue(all(canvas.itemcget(item, 'fill') == NIGHT for item in dividers))
             text = {canvas.itemcget(item, 'text') for item in canvas.find_all() if canvas.type(item) == 'text'}
             self.assertFalse(text.intersection(name for name, _, _ in CHANNELS))
@@ -329,7 +324,10 @@ class SettingsAccess(unittest.TestCase):
             self.assertAlmostEqual(canvas.coords('guide-thumb')[3], canvas.coords('guide-track')[3])
             app.root.geometry('900x620')
             pump(app)
-            self.assertLess(len(canvas.find_withtag('guide-row')), rows)
+            self.assertEqual(len(canvas.find_withtag('guide-row')), rows)
+            self.assertEqual(numbers(), [str(i) for i in range(14, 22)])
+            preview.press('green')
+            preview.press('right')
             preview.press('green')
             self.assertEqual(preview.nav.programme.station, CHANNELS[-1][0])
             app.root.geometry('1920x1080')
@@ -343,7 +341,6 @@ class SettingsAccess(unittest.TestCase):
         from tests.support.terminal.ui_fixture import terminal_fixture
         with terminal_fixture() as (app, _):
             preview = Preview(app)
-            preview.press('right')
             preview.press('right')
             preview.press('green')
             for _ in range(3):
@@ -364,7 +361,7 @@ class SettingsAccess(unittest.TestCase):
         from tests.support.terminal.ui_fixture import terminal_fixture
         with terminal_fixture() as (app, _):
             preview = Preview(app)
-            for key in ('right', 'green', 'green'):
+            for key in ('green', 'green', 'right', 'green'):
                 preview.press(key)
             canvas = preview.canvas
             self.assertGreaterEqual(int(preview.clock.cget('padx')), 24)
@@ -392,7 +389,7 @@ class SettingsAccess(unittest.TestCase):
             self.assertEqual(app.language, 'fr')
             self.assertEqual(len(preview.logos), len(CHANNELS))
             self.assertTrue(all(logo.getbbox() for logo in preview.logos))
-            for key in ('green', 'green', 'incoming', 'red', 'red', 'right',
+            for key in ('green', 'green', 'green', 'incoming', 'red', 'red',
                         'green', 'green', 'right', 'green'):
                 preview.press(key)
                 pump(app)
@@ -434,7 +431,7 @@ class SettingsAccess(unittest.TestCase):
                 preview.key(arrow)
             self.assertEqual(commands, ['standby', 'wake'])
             self.assertEqual(preview.nav.page, Page.HOME)
-            self.assertEqual(MENU[preview.nav.selection], Page.CHANNELS)
+            self.assertEqual(MENU[preview.nav.selection], Page.GUIDE)
 
     def test_call_interrupts_hold(self):
         from types import SimpleNamespace

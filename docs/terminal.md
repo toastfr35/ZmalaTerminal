@@ -1776,30 +1776,28 @@ The preview uses 21 French TNT channel identities and fictional programmes.
 The date and clock follow local time. The guide starts at the half-hour
 containing launch time and advances with the local clock. Calls and
 Settings use the existing Terminal language controls. TV labels stay French.
-F2 switches between the five fixed home cards and the existing contacts-first
+F2 switches between the four fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
 Hold Esc (red) for seven seconds on home or contacts to open Settings.
 The progress display starts after two seconds. The portrait count controls the
-Family calls carousel. Home always shows five fixed cards with a moving frame.
+Family calls carousel. Home always shows four fixed cards with a moving frame.
 The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
-* TV channels uses one fixed grid of three rows of seven cards. Left/right
-  walks the full list and up/down moves in the same column. The selection
-  wraps. The current and next programmes appear below the grid.
-  Each line gives the start time, full duration in minutes and title for the
-  highlighted channel. Enter watches the selected channel.
+* Chaînes TV opens the now-and-next guide directly. Eight alternating grey
+  rows show channel numbers, logos and the current and next programmes.
+  Arrows scroll through all 21 stations and wrap at either end. The bar at
+  the right marks the visible part of the list. Enter opens a choice of
+  Regarder (watch now), Voir le guide (seven days) or Retour (close).
+  Esc also returns to the same channel row.
   Live channels fill the screen without overlays. Use the arrows to change
   channels or hold Space while pressing them for simulated volume. Enter
   and Esc both return directly to home, including after tuning from the guide.
   The previous window mode is restored. The TV menus omit keyboard hints.
-* TV guide identifies stations by logo on alternating dark grey rows.
-  The number of rows follows the
-  window height. The bar at the right marks the visible part of the list.
-  Use the arrows to select a channel and Enter to see seven days from the
-  start of the current simulated programme. The channel logo precedes the
+  The seven-day schedule begins with the current simulated programme.
+  The channel logo precedes the
   clock. The day appears once, centred on its visible rows. Green marks
   the current programme and its remaining minutes. Future rows show full
   durations. The purple outline tracks the selection independently. Backgrounds

@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 
 START = datetime.now()
 NOW = START.replace(minute=30 if START.minute >= 30 else 0, second=0, microsecond=0)
-GRID_COLUMNS = 7
 CHANNELS = (
     ('TF1', 'Le défi du soir', 'Le journal'),
     ('France 2', 'À vous de jouer', 'La météo'),
@@ -98,14 +97,6 @@ def week(channel: int, start: datetime, offset: int) -> tuple[Programme, ...]:
         shows.append(show)
         start = show.end
     return tuple(shows)
-
-
-def now_and_next(channel: int, moment: datetime = START) -> tuple[str, str]:
-    def line(show: Programme) -> str:
-        return f'{show.start:%H:%M} - {show.minutes} minutes : {show.title}'
-
-    current, following = schedule(channel, moment)[:2]
-    return line(current), line(following)
 
 
 def library() -> list[Programme]:

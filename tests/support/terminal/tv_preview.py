@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import ASSETS, channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, french_day, now_and_next, schedule
+from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, french_day, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
@@ -113,9 +113,6 @@ class Preview:
               and self.app.model.state == State.HOME and not self.nav.dialog):
             self.nav.jump_day(1 if event.keysym == 'Next' else -1)
             self.draw()
-        elif (event.keysym in ('Up', 'Down') and self.nav.page == Page.CHANNELS
-              and self.app.model.state == State.HOME):
-            self.press(event.keysym.lower())
         elif event.keysym in KEYS:
             self.press(KEYS[event.keysym])
 
@@ -263,8 +260,6 @@ class Preview:
         self.clock.lift()
         if self.nav.page == Page.HOME:
             self.home()
-        elif self.nav.page == Page.CHANNELS:
-            self.channels()
         elif self.nav.page == Page.PROGRAMMES:
             self.programmes()
         elif self.nav.page == Page.GUIDE:
@@ -295,10 +290,10 @@ class Preview:
 
     def home(self):
         w, h = self.w, self.h
-        colours = ('#124579', '#12524f', '#502578', '#80382a', '#193a64')
+        colours = ('#124579', '#502578', '#80382a', '#193a64')
         for i, item in enumerate(MENU):
-            x = w*(.116+i*.192)
-            width = .171*w
+            x = w*(.14+i*.24)
+            width = min(.215*w, .49*h)
             y = h*.55
             self.tile((x, y), (width, width*1.12), (colours[i], i == self.nav.selection))
             self.cover((x, y-width*.226), self.art[item], (width, width*2/3))
@@ -345,20 +340,6 @@ class Preview:
         ratio = min(bounds[0]/image.width, bounds[1]/image.height)
         self.picture(point, image, (image.width*ratio, image.height*ratio))
 
-    def channels(self):
-        w, h = self.w, self.h
-        pitch = (h*.80-72)/3
-        for channel, (name, _, _) in enumerate(CHANNELS):
-            row, column = divmod(channel, GRID_COLUMNS)
-            x = w*(.08+.14*column)
-            y = 72+(row+.5)*pitch
-            self.tile((x, y), (w*.12, pitch-26*self.scale), (PANEL, channel == self.nav.row))
-            self.logo(channel, (x, y-pitch*.095), (w*.098, pitch*.46))
-            self.label((x, y+pitch*.27), name, (17 if len(name)>11 else 21, FG))
-        current, following = now_and_next(self.nav.row)
-        self.label((w*.5, h*.85), current, (29, FG))
-        self.label((w*.5, h*.925), following, (26, MUTED))
-
     def programmes(self):
         shows = schedule(self.nav.row, self.nav.moment)
         columns = (.115, .269, .386, .54, .807)
@@ -386,13 +367,13 @@ class Preview:
                                     tags='day-label')
 
     def guide(self):
-        columns = (.335, .747)
+        columns = (.376, .762)
         self.guide_headings(columns, ('En ce moment', 'Ensuite'))
         for index, y, pitch in self.guide_rows(len(CHANNELS), self.nav.row):
-            self.guide_band((y, pitch), (.137, .54), (GUIDE_GREYS[index % 2], index == self.nav.row))
-            self.logo(index, (.077*self.w, y), (.091*self.w, pitch-12))
+            self.guide_band((y, pitch), (.085, .195, .557), (GUIDE_GREYS[index % 2], index == self.nav.row))
+            self.logo(index, (.14*self.w, y), (.091*self.w, pitch-12))
             current, following = schedule(index, self.nav.moment)[:2]
-            self.guide_cells((y, pitch), columns, (current.title, following.title))
+            self.guide_cells((y, pitch), (.053, *columns), (str(index+1), current.title, following.title))
 
     def guide_headings(self, columns, titles):
         for x, title in zip(columns, titles, strict=True):
@@ -402,8 +383,7 @@ class Preview:
     def guide_rows(self, count, selected):
         top = 116
         available = self.h-top-12
-        minimum_height = 55 if self.nav.page == Page.GUIDE else 45
-        visible = min(count, max(1, available//minimum_height))
+        visible = min(count, 8 if self.nav.page == Page.GUIDE else max(1, available//45))
         pitch = available/visible
         start = max(0, min(selected-visible//2, count-visible))
         self.scroll_indicator((top, available), (start, visible, count))
@@ -477,11 +457,14 @@ class Preview:
 
     def dialog(self):
         w, h = self.w, self.h
-        labels = {'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
+        labels = {'Watch': 'Regarder', 'See guide': 'Voir le guide', 'Back': 'Retour',
+                  'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
                   'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Déprogrammer'}
         show = self.nav.programme
         prompt = 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
-        if 'Confirm' in self.nav.dialog:
+        if self.nav.page == Page.GUIDE:
+            prompt = f'{self.nav.row+1}   ·   {show.station}'
+        elif 'Confirm' in self.nav.dialog:
             prompt = 'Annuler cet enregistrement ?' if show.start > self.nav.moment else 'Supprimer cet enregistrement ?'
             if show.on_air(self.nav.moment):
                 prompt = 'Arrêter et supprimer cet enregistrement ?'
@@ -489,8 +472,15 @@ class Preview:
         self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
         self.label((w*.5, h*.275), prompt, (40, FG))
         self.label((w*.5, h*.39), show.title, (34, FG))
-        self.label((w*.5, h*.47), f'{show.station}    ·    {french_date(show.start)}', (26, MUTED))
+        detail = (f'{show.start:%H:%M} – {show.end:%H:%M}' if self.nav.page == Page.GUIDE
+                  else f'{show.station}    ·    {french_date(show.start)}')
+        self.label((w*.5, h*.47), detail, (26, MUTED))
         for i, action in enumerate(self.nav.dialog):
+            if action == 'Back':
+                self.canvas.create_rectangle(w*.425, h*.72, w*.575, h*.797, fill='#a32436',
+                                             outline=ACCENT if i == self.nav.choice else '', width=4)
+                self.label((w*.5, h*.758), labels[action], (22, FG))
+                continue
             x = w*(.5 if len(self.nav.dialog)==1 else .365+.27*i)
             self.canvas.create_rectangle(x-w*.12, h*.56, x+w*.12, h*.68, fill=PANEL,
                                          outline=ACCENT if i == self.nav.choice else PANEL, width=4)
@@ -542,7 +532,7 @@ class Preview:
             self.clock_text = stamp
             self.clock.configure(text=stamp, anchor='w')
             self.nav.update_clock(moment)
-            if self.nav.page in (Page.GUIDE, Page.PROGRAMMES, Page.CHANNELS, Page.RECORDINGS):
+            if self.nav.page in (Page.GUIDE, Page.PROGRAMMES, Page.RECORDINGS):
                 self.draw()
         self.app.drain_messages()
         self.app.tick_settings_access(now)

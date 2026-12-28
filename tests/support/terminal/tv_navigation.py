@@ -1,14 +1,13 @@
 """Optional TV navigation for the interactive, offline Terminal fixture."""
 from enum import Enum
 from datetime import datetime, timedelta
-from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, START, Programme, library, schedule
+from tests.support.terminal.tv_listings import CHANNELS, START, Programme, library, schedule
 from zmala_terminal.common.model import State
 
 
 class Page(Enum):
     HOME = 'Accueil'
-    CHANNELS = 'Chaînes TV'
-    GUIDE = 'Guide TV'
+    GUIDE = 'Chaînes TV'
     RECORDINGS = 'Enregistrements'
     FAMILY = 'Appels famille'
     PROGRAMMES = 'Programmes'
@@ -17,7 +16,7 @@ class Page(Enum):
     POWER = 'Éteindre la TV'
 
 
-MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER)
+MENU = (Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER)
 
 
 class Navigation:
@@ -37,6 +36,8 @@ class Navigation:
     def programme(self) -> Programme:
         if self.page in (Page.PLAYER, Page.RECORDINGS):
             return self.recordings[self.recording]
+        if self.page == Page.GUIDE:
+            return schedule(self.row, self.moment)[0]
         if self.page == Page.PROGRAMMES:
             return schedule(self.row, self.moment)[self.slot]
         return schedule(self.channel, self.moment)[0]
@@ -57,7 +58,7 @@ class Navigation:
 
     def wake(self) -> None:
         self.page = Page.HOME
-        self.selection = MENU.index(Page.CHANNELS)
+        self.selection = MENU.index(Page.GUIDE)
 
     def toggle_tv(self) -> None:
         if self.model.state != State.HOME:
@@ -80,8 +81,6 @@ class Navigation:
             self.back()
         elif key in ('left', 'right'):
             self.move(-1 if key == 'left' else 1)
-        elif self.page == Page.CHANNELS and key in ('up', 'down'):
-            self.move(-GRID_COLUMNS if key == 'up' else GRID_COLUMNS)
         elif key == 'green':
             self.open()
         elif key == 'middle' and self.page in (Page.LIVE, Page.PLAYER):
@@ -99,7 +98,7 @@ class Navigation:
             self.choice = (self.choice + step) % len(self.dialog)
         elif self.page == Page.HOME:
             self.selection = (self.selection + step) % len(MENU)
-        elif self.page in (Page.CHANNELS, Page.GUIDE):
+        elif self.page == Page.GUIDE:
             self.row = (self.row + step) % len(CHANNELS)
         elif self.page == Page.PROGRAMMES:
             self.slot = max(0, min(len(schedule(self.row, self.moment))-1, self.slot + step))
@@ -120,11 +119,10 @@ class Navigation:
             self.page = MENU[self.selection]
             self.row = self.channel
         elif self.page == Page.GUIDE:
-            self.page = Page.PROGRAMMES
-            self.slot = 0
+            self.offer(('Watch', 'See guide', 'Back'))
         elif self.page == Page.PROGRAMMES and self.slot:
             self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record',))
-        elif self.page in (Page.CHANNELS, Page.PROGRAMMES):
+        elif self.page == Page.PROGRAMMES:
             self.channel = self.row
             self.page = Page.LIVE
         elif self.page == Page.LIVE:
@@ -146,7 +144,13 @@ class Navigation:
     def manage(self) -> None:
         action = self.dialog[self.choice]
         self.dialog = ()
-        if action == 'Play':
+        if action == 'Watch':
+            self.channel = self.row
+            self.page = Page.LIVE
+        elif action == 'See guide':
+            self.page = Page.PROGRAMMES
+            self.slot = 0
+        elif action == 'Play':
             self.page = Page.PLAYER
             self.paused = False
         elif action == 'Record':
