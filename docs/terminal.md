@@ -1771,7 +1771,11 @@ Windows does not qualify physical CEC, Pi audio or native call media.
 ### Optional TV preview on Windows
 
 Run `python -m tests.support.terminal.tv_preview` from the checkout with the Windows
-Terminal dependencies and Pillow. This isolated fixture starts with TV enabled.
+Terminal dependencies and Pillow. This isolated fixture starts in French with TV enabled.
+The preview uses 25 French TNT channel identities and fictional programmes.
+The date and clock follow local time. The guide starts at the half-hour
+containing launch time and stays fixed for repeatable tests. Calls and
+Settings use the existing Terminal language controls. TV labels stay French.
 F2 switches between the four fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
@@ -1785,7 +1789,7 @@ and system information pages.
 * TV channels shows seven cards at a time. Enter watches the selected channel.
   Use the arrows to change channels during playback or Enter to browse again.
   Space opens the simulated volume control. Space or Esc closes it.
-* TV guide uses a fixed evening schedule. Move between now/next rows with the
+* TV guide uses a simulated schedule. Move between now/next rows with the
   arrows. Enter opens five programme cards at a time. Enter on Now tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
   or dismiss with Esc. Scheduled programmes can be cancelled from the guide.

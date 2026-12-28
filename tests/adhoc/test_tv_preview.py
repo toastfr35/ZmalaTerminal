@@ -2,6 +2,7 @@
 import sys
 import unittest
 
+from tests.support.terminal.tv_listings import CHANNELS
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from zmala_terminal.common.model import TerminalModel, State
 
@@ -39,12 +40,12 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.page, Page.PROGRAMMES)
         self.nav.open()
         self.assertEqual(self.nav.page, Page.LIVE)
-        self.assertEqual(self.nav.channel, 8)
+        self.assertEqual(self.nav.channel, len(CHANNELS)-1)
         self.nav.back()
         self.assertEqual(self.nav.page, Page.PROGRAMMES)
         self.nav.back()
         self.assertEqual(self.nav.page, Page.GUIDE)
-        self.assertEqual(self.nav.row, 8)
+        self.assertEqual(self.nav.row, len(CHANNELS)-1)
 
     def test_schedule_and_cancel_in_library(self):
         self.nav.toggle_tv()
@@ -170,6 +171,25 @@ class SettingsAccess(unittest.TestCase):
             preview.press('green')
             preview.press('green')
             self.assertEqual(len(centres()), 5)
+
+    def test_french_header_and_logos(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import pump, terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            self.assertEqual(app.language, 'fr')
+            self.assertEqual(len(preview.logos), len(CHANNELS))
+            self.assertTrue(all(logo.getbbox() for logo in preview.logos))
+            for key in ('green', 'green', 'incoming', 'red', 'red', 'red', 'right',
+                        'green', 'green', 'right', 'green'):
+                preview.press(key)
+                pump(app)
+                self.assertTrue(app.connectivity.winfo_ismapped())
+                if key != 'incoming':
+                    self.assertTrue(preview.clock.winfo_ismapped())
+                    self.assertIn(':', preview.clock.cget('text'))
+                    self.assertTrue(preview.canvas.find_withtag('status-strip'))
 
     def test_call_interrupts_hold(self):
         from types import SimpleNamespace
