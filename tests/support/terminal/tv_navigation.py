@@ -1,6 +1,6 @@
 """Optional TV navigation for the interactive, offline Terminal fixture."""
 from enum import Enum
-from tests.support.terminal.tv_listings import CHANNELS, Programme, library, schedule
+from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, Programme, library, schedule
 from zmala_terminal.common.model import State
 
 
@@ -64,6 +64,8 @@ class Navigation:
             self.back()
         elif key in ('left', 'right'):
             self.move(-1 if key == 'left' else 1)
+        elif self.page == Page.CHANNELS and key in ('up', 'down'):
+            self.move(-GRID_COLUMNS if key == 'up' else GRID_COLUMNS)
         elif key == 'green':
             self.open()
         elif key == 'middle' and self.page in (Page.LIVE, Page.PLAYER):

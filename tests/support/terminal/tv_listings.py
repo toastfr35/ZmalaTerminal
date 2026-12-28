@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 START = datetime.now()
 NOW = START.replace(minute=30 if START.minute >= 30 else 0, second=0, microsecond=0)
+GRID_COLUMNS = 7
 CHANNELS = (
     ('TF1', 'Le défi du soir', 'Le journal'),
     ('France 2', 'À vous de jouer', 'La météo'),
@@ -26,14 +27,9 @@ CHANNELS = (
     ('NOVO19', 'Près de chez vous', 'En balade'),
     ('TF1 Séries Films', 'Les voisins', 'Une enquête'),
     ('L’Équipe', 'Le match', 'Les résultats'),
-    ('6ter', 'À la campagne', 'Les artisans'),
-    ('RMC Story', 'En immersion', 'Sur la route'),
-    ('RMC Découverte', 'Les bâtisseurs', 'Grands travaux'),
-    ('RMC Life', 'Le jardin', 'En cuisine'),
 )
 LOGOS = ('tf1 france-2 france-3 france-4 france-5 m6 arte lcp w9 tmc tfx gulli bfm-tv '
-         'c-news lci franceinfo c-star t18 novo19 tf1-series-films lequipe 6ter rmc-story '
-         'rmc-decouverte rmc-life').split()
+         'c-news lci franceinfo c-star t18 novo19 tf1-series-films lequipe').split()
 LATER = ('Grand large', 'Au fil de l’eau', 'Ciel d’été', 'Bouquinistes', 'En musique',
          'Train de nuit', 'Horizons', 'Le phare', 'Dernière édition')
 DAYS = ('lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.')

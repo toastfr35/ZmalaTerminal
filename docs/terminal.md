@@ -1772,7 +1772,7 @@ Windows does not qualify physical CEC, Pi audio or native call media.
 
 Run `python -m tests.support.terminal.tv_preview` from the checkout with the Windows
 Terminal dependencies and Pillow. This isolated fixture starts in French with TV enabled.
-The preview uses 25 French TNT channel identities and fictional programmes.
+The preview uses 21 French TNT channel identities and fictional programmes.
 The date and clock follow local time. The guide starts at the half-hour
 containing launch time and stays fixed for repeatable tests. Calls and
 Settings use the existing Terminal language controls. TV labels stay French.
@@ -1786,7 +1786,9 @@ Family calls carousel. Home always shows five fixed cards with a moving frame.
 The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
-* TV channels shows seven cards above the current and next programmes.
+* TV channels uses one fixed grid of three rows of seven cards. Left/right
+  walks the full list and up/down moves in the same column. The selection
+  wraps. The current and next programmes appear below the grid.
   Each line gives the start time, full duration in minutes and title for the
   highlighted channel. Enter watches the selected channel.
   Live channels fill the screen without overlays. Use the arrows to change
