@@ -1806,7 +1806,8 @@ and system information pages.
   the channel logo. Arrows cycle through the main actions, with dark green
   marking the selection. The red Retour button represents red or Esc only.
   Live channels fill the screen without overlays. Use the arrows to change
-  channels or hold Space while pressing them for simulated volume. Enter
+  channels. Tap Pointer or Space to open the simulated call volume bar.
+  Arrows adjust by 5%. Pointer, Space or red closes the bar in place. Enter
   and Esc both return directly to home, including after tuning from the guide.
   The previous window mode is restored. The TV menus omit keyboard hints.
   The seven-day schedule begins with the current simulated programme.

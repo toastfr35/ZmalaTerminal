@@ -3,6 +3,7 @@ from enum import Enum
 from datetime import datetime, timedelta
 from tests.support.terminal.tv_listings import CHANNELS, START, Programme, library, schedule
 from zmala_terminal.common.model import State
+from zmala_terminal.common.volume_control import VolumeLevel
 
 
 class Page(Enum):
@@ -26,7 +27,7 @@ class Navigation:
         self.enabled = False
         self.page = Page.FAMILY
         self.selection = self.channel = self.row = self.slot = self.recording = 0
-        self.volume = 50
+        self.volume = VolumeLevel(50)
         self.adjusting = self.paused = False
         self.recordings = library()
         self.dialog = ()
@@ -69,22 +70,19 @@ class Navigation:
         self.dialog = ()
 
     def navigate(self, key: str) -> None:
-        if self.page == Page.LIVE and key in ('green', 'red'):
-            self.adjusting = False
-            self.page = Page.HOME
-        elif self.adjusting:
-            if key in ('left', 'right'):
-                self.volume = max(0, min(100, self.volume + (-5 if key == 'left' else 5)))
-            else:
+        if self.adjusting:
+            if key in ('middle', 'red'):
                 self.adjusting = False
+            else:
+                self.volume.adjust(key)
+        elif key == 'middle':
+            self.adjusting = True
         elif key == 'red':
             self.back()
         elif key in ('left', 'right'):
             self.move(-1 if key == 'left' else 1)
         elif key == 'green':
             self.open()
-        elif key == 'middle' and self.page in (Page.LIVE, Page.PLAYER):
-            self.adjusting = True
 
     def back(self) -> None:
         if self.dialog:

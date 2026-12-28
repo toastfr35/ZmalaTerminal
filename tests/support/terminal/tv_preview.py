@@ -76,7 +76,6 @@ class Preview:
         self.enter_down = False
         app.root.bind('<KeyRelease>', self.release_blocked, add='+')
         app.root.bind('<KeyRelease-Return>', self.release_enter)
-        app.root.bind('<KeyRelease-space>', self.release_volume)
         app.root.bind('<KeyRelease-Escape>', self.release_escape)
         app.root.bind('<FocusOut>', self.focus_lost)
         app.root.protocol('WM_DELETE_WINDOW', app.root.quit)
@@ -119,19 +118,19 @@ class Preview:
             if self.escape_down:
                 return
             self.escape_down = True
-            if (self.nav.page in (Page.HOME, Page.FAMILY) and
+            if (not self.nav.adjusting and self.nav.page in (Page.HOME, Page.FAMILY) and
                     self.app.model.state == State.HOME and not self.app.settings_open):
                 self.app.settings_hold.start(time.monotonic())
                 return
-        if self.nav.page == Page.LIVE and event.keysym == 'space' and self.nav.adjusting:
-            return
+        if event.keysym == 'space':
+            self.blocked_keys.add('space')
         if event.keysym == 'F11':
             if self.nav.page in (Page.LIVE, Page.POWER):
                 return
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
         elif (event.keysym in ('Prior', 'Next') and self.nav.page == Page.PROGRAMMES
-              and self.app.model.state == State.HOME and not self.nav.dialog):
+              and not self.nav.adjusting and self.app.model.state == State.HOME and not self.nav.dialog):
             self.nav.jump_day(1 if event.keysym == 'Next' else -1)
             self.draw()
         elif event.keysym in KEYS:
@@ -158,16 +157,12 @@ class Preview:
         self.release_blocked(event)
         self.enter_down = False
 
-    def release_volume(self, event):
-        self.release_blocked(event)
-        if self.nav.page == Page.LIVE:
-            self.nav.adjusting = False
-
     def focus_lost(self, event):
         self.slide_started.clear()
         self.blocked_keys.clear()
-        if self.nav.page == Page.LIVE:
+        if self.nav.adjusting:
             self.nav.adjusting = False
+            self.app.volume_control.dismiss()
         self.enter_down = False
         self.escape_down = False
         if self.app.settings_hold.started is not None:
@@ -231,17 +226,32 @@ class Preview:
             self.slide_started.clear()
             if model.incoming('alice', 'family.test'):
                 self.nav.adjusting = False
+        elif self.nav.adjusting or key == 'middle':
+            self.nav.navigate(key)
+            self.draw_volume()
+            return
         elif model.state != State.HOME or (
                 self.nav.page == Page.FAMILY and (key != 'red' or not self.nav.enabled)):
-            if key != 'middle':
-                self.app.press(key)
+            self.app.press(key)
         else:
             self.nav.navigate(key)
             if self.nav.page == Page.POWER:
                 self.power('standby')
         self.draw()
 
+    def draw_volume(self):
+        control = self.app.volume_control
+        if self.nav.adjusting:
+            control.level = self.nav.volume
+            control.draw()
+        elif control.canvas is not None:
+            control.dismiss()
+
     def draw(self) -> None:
+        self.draw_screen()
+        self.draw_volume()
+
+    def draw_screen(self) -> None:
         root = self.app.root
         if self.nav.page in (Page.LIVE, Page.POWER):
             if not root.attributes('-fullscreen'):
@@ -537,8 +547,6 @@ class Preview:
         self.canvas.create_rectangle(0, h*.74, w, h, fill=NIGHT, outline='', tags='banner')
         first = 'En pause' if self.nav.paused else 'Enregistrement'
         detail = 'Entrée   Lecture / pause'
-        if self.nav.adjusting:
-            first, detail = 'Volume', f'‹   {self.nav.volume}%   ›'
         self.canvas.create_text(w/2, h*.82, text=f'{first}    ·    {title}', fill=FG,
                                 font=('Segoe UI', -int(37*self.scale), 'bold'), tags='banner')
         self.canvas.create_text(w/2, h*.93, text=f'{detail}      ·      Échap   Retour', fill=GREEN,
@@ -554,7 +562,7 @@ class Preview:
         x = self.w*(.18 + self.positions[source] % 32 / 50)
         y = .695*self.h
         self.canvas.coords('sail', x, y, x, y-.14*self.h, x+.042*self.w, y)
-        if recording and not self.nav.adjusting and not self.nav.paused and time.monotonic() > self.banner_until:
+        if recording and not self.nav.paused and time.monotonic() > self.banner_until:
             self.canvas.itemconfigure('banner', state='hidden')
 
     def tick(self):

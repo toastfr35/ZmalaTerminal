@@ -210,10 +210,10 @@ class PreviewNavigation(unittest.TestCase):
         for direction, limit in [('left', 0), ('right', 100)]:
             for _ in range(25):
                 self.nav.navigate(direction)
-            self.assertEqual(self.nav.volume, limit)
+            self.assertEqual(self.nav.volume.percent, limit)
         self.nav.navigate('red')
         self.assertEqual(self.nav.channel, 0)
-        self.assertEqual(self.nav.page, Page.HOME)
+        self.assertEqual(self.nav.page, Page.LIVE)
         self.assertFalse(self.nav.adjusting)
 
     def test_in_progress_recording_requires_confirmation_to_stop(self):
@@ -253,6 +253,31 @@ class PreviewNavigation(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows Tk preview')
 class SettingsAccess(unittest.TestCase):
+    def test_pointer_toggles_call_volume_without_changing_guide_selection(self):
+        from types import SimpleNamespace
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app, presenter=True)
+            preview.press('green')
+            pointer = SimpleNamespace(keysym='space')
+            preview.key(pointer)
+            preview.key(pointer)
+            preview.release_blocked(pointer)
+            preview.press('right')
+            canvas = app.volume_control.canvas
+            self.assertEqual(canvas.itemcget('volume-level', 'text'), '55%')
+            self.assertEqual(preview.nav.row, 0)
+            preview.press('green')
+            self.assertTrue(preview.nav.adjusting)
+            preview.press('red')
+            self.assertFalse(canvas.place_info())
+            self.assertEqual(preview.nav.page, Page.GUIDE)
+            preview.press('middle')
+            preview.press('middle')
+            self.assertFalse(canvas.place_info())
+
     def test_presenter_buttons_follow_focus_and_ignore_unrelated_reports(self):
         from unittest.mock import Mock, patch
         from tests.support.terminal.tv_presenter import PresenterButtons
