@@ -1786,6 +1786,11 @@ release to go back. This needs separate key-down and key-up events from
 Windows. Enter and Esc remain available. In this mode Page Up/Down moves
 one row at a time in the schedule and replaces the usual day jumps.
 
+On Windows, installing the optional `hidapi` Python package also enables
+Presenter+ Mute (green), Teams (red) and Pointer (Space) with `--presenter`.
+The preview reads only the Presenter+ button interface and acts on reports
+while focused. Windows may still perform its own Teams or mute actions.
+
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
 Hold Esc (red) for seven seconds on home or contacts to open Settings.
 The progress display starts after two seconds. The portrait count controls the
@@ -1812,7 +1817,7 @@ and system information pages.
   alternate by start date. Arrows move one row and Page Up/Down jumps one
   day. Enter on the current programme tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
-  or dismiss with Esc. Scheduled programmes can be cancelled from the guide.
+  or dismiss with Retour or Esc. Scheduled programmes can be cancelled from the guide.
 * Recordings lists programmes by descending start time with channel logos.
   Dark yellow means scheduled, dark red means recording and dark green means
   completed. Each state also has a text label. Stopping and removing an

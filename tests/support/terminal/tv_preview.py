@@ -494,13 +494,14 @@ class Preview:
         detail = (f'Chaîne {show.channel+1}    ·    {show.start:%H:%M} – {show.end:%H:%M}' if self.nav.page == Page.GUIDE
                   else f'{show.station}    ·    {french_date(show.start)}')
         self.label((w*.5, h*.47), detail, (26, MUTED))
+        primary_count = len(self.nav.dialog) - self.nav.dialog.count('Back')
         for i, action in enumerate(self.nav.dialog):
             active = i == self.nav.choice
             if action == 'Back':
                 centre, size = (w*.5, h*.758), (w*.15, h*.077)
                 colour, font = '#a32436', 22
             else:
-                x = w*(.5 if len(self.nav.dialog) == 1 else .365+.27*i)
+                x = w*(.5 if primary_count == 1 else .365+.27*i)
                 centre, size = (x, h*.62), (w*.24, h*.12)
                 colour, font = PANEL, 28
             self.tile(centre, size, (SELECTED_ACTION if active else colour, active))
@@ -513,7 +514,7 @@ class Preview:
             if show.start > self.nav.moment:
                 return 'Annuler cet enregistrement ?'
             return 'Supprimer cet enregistrement ?'
-        return 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
+        return 'Programmer cet enregistrement ?' if 'Record' in self.nav.dialog else 'Gérer l’enregistrement'
 
     def playback(self):
         w, h = self.w, self.h
@@ -585,4 +586,12 @@ if __name__ == '__main__':
         parser.error('--hdmi-cec requires Linux')
     with terminal_fixture() as (terminal, _), (hdmi_commands() if options.hdmi_cec else nullcontext()) as send:
         Preview(terminal, send, presenter=options.presenter)
-        terminal.run()
+        buttons = None
+        if options.presenter and sys.platform == 'win32':
+            from tests.support.terminal.tv_presenter import PresenterButtons
+            buttons = PresenterButtons(terminal.root)
+        try:
+            terminal.run()
+        finally:
+            if buttons:
+                buttons.close()

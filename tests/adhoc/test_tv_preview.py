@@ -119,6 +119,18 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.page, Page.HOME)
         self.assertEqual(self.nav.row, len(CHANNELS)-1)
 
+    def test_back_from_record_dialog_preserves_programme_without_recording(self):
+        self.open_schedule()
+        self.nav.move(1)
+        selected = self.nav.programme
+        self.nav.open()
+        self.assertEqual(self.nav.dialog, ('Record', 'Back'))
+        self.nav.navigate('right')
+        self.nav.navigate('green')
+        self.assertEqual(self.nav.dialog, ())
+        self.assertEqual(self.nav.programme, selected)
+        self.assertNotIn(selected, self.nav.recordings)
+
     def test_schedule_and_cancel_in_library(self):
         self.open_schedule()
         self.nav.move(1)
@@ -225,6 +237,26 @@ class PreviewNavigation(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows Tk preview')
 class SettingsAccess(unittest.TestCase):
+    def test_presenter_buttons_follow_focus_and_ignore_unrelated_reports(self):
+        from unittest.mock import Mock, patch
+        from tests.support.terminal.tv_presenter import PresenterButtons
+        root = Mock()
+        device = Mock()
+        device.read.side_effect = [
+            [4, 63, 1, 0, 0, 0, 0, 0], [4, 63, 0, 0, 0, 0, 0, 0],
+            [4, 62, 1, 0, 0, 0, 0, 0], [4, 62, 0, 0, 0, 0, 0, 0],
+            [4, 61, 1, 0, 0, 0, 0, 0], [4, 61, 0, 0, 0, 0, 0, 0],
+            [4, 60, 1, 0, 0, 0, 0, 0], [], [4, 63, 1, 0, 0, 0, 0, 0], []]
+        with patch('tests.support.terminal.tv_presenter.open_presenter', return_value=device):
+            buttons = PresenterButtons(root)
+            root.focus_displayof.return_value = None
+            buttons.poll()
+            buttons.close()
+        self.assertEqual([call.args[0] for call in root.event_generate.call_args_list],
+                         [f'<Key{edge}-{key}>' for key in ('Return', 'Escape', 'space')
+                          for edge in ('Press', 'Release')])
+        device.close.assert_called_once()
+
     def test_presenter_taps_holds_and_focus_loss(self):
         from types import SimpleNamespace
         from tests.support.terminal.tv_preview import Preview
@@ -404,6 +436,7 @@ class SettingsAccess(unittest.TestCase):
         from tests.support.terminal.ui_fixture import terminal_fixture
         with terminal_fixture() as (app, _):
             preview = Preview(app)
+            preview.nav.update_clock(NOW)
             preview.press('right')
             preview.press('green')
             for _ in range(3):

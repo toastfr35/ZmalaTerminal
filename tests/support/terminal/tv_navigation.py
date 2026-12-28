@@ -121,7 +121,7 @@ class Navigation:
         elif self.page == Page.GUIDE:
             self.offer(('Watch', 'See guide', 'Back'))
         elif self.page == Page.PROGRAMMES and self.slot:
-            self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record',))
+            self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record', 'Back'))
         elif self.page == Page.PROGRAMMES:
             self.channel = self.row
             self.page = Page.LIVE
