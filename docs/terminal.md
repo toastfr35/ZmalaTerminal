@@ -1795,7 +1795,8 @@ and system information pages.
   channels or hold Space while pressing them for simulated volume. Enter
   and Esc both return directly to home, including after tuning from the guide.
   The previous window mode is restored. The TV menus omit keyboard hints.
-* TV guide identifies stations by logo. The number of rows follows the
+* TV guide identifies stations by logo on alternating dark grey rows.
+  The number of rows follows the
   window height. The bar at the right marks the visible part of the list.
   Use the arrows to select a channel and Enter to see seven days from the
   start of the current simulated programme. The channel logo precedes the

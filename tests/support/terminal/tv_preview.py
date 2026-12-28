@@ -21,6 +21,7 @@ from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 KEYS = {'Left': 'left', 'Right': 'right', 'Up': 'left', 'Down': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
 NIGHT = '#0c1120'
+GUIDE_GREYS = ('#202226', '#2c2e32')
 
 
 def preview_draft() -> SettingsDraft:
@@ -388,7 +389,7 @@ class Preview:
         columns = (.335, .747)
         self.guide_headings(columns, ('En ce moment', 'Ensuite'))
         for index, y, pitch in self.guide_rows(len(CHANNELS), self.nav.row):
-            self.guide_band((y, pitch), (.137, .54), (PANEL, index == self.nav.row))
+            self.guide_band((y, pitch), (.137, .54), (GUIDE_GREYS[index % 2], index == self.nav.row))
             self.logo(index, (.077*self.w, y), (.091*self.w, pitch-12))
             current, following = schedule(index, self.nav.moment)[:2]
             self.guide_cells((y, pitch), columns, (current.title, following.title))
@@ -401,7 +402,8 @@ class Preview:
     def guide_rows(self, count, selected):
         top = 116
         available = self.h-top-12
-        visible = min(count, max(1, available//45))
+        minimum_height = 55 if self.nav.page == Page.GUIDE else 45
+        visible = min(count, max(1, available//minimum_height))
         pitch = available/visible
         start = max(0, min(selected-visible//2, count-visible))
         self.scroll_indicator((top, available), (start, visible, count))
@@ -412,8 +414,6 @@ class Preview:
         y, pitch = geometry
         colour, active = style
         left = .211 if self.nav.page == Page.PROGRAMMES else .021
-        if active and self.nav.page == Page.GUIDE:
-            colour = '#39355d'
         self.canvas.create_rectangle(left*self.w, y-pitch/2+2, .956*self.w, y+pitch/2-2,
                                      fill=colour, outline=ACCENT if active else '',
                                      width=3, tags='guide-row')
