@@ -1,5 +1,6 @@
 """French TNT sample listings anchored to the start of the preview."""
 from dataclasses import dataclass
+from functools import lru_cache
 from datetime import datetime, timedelta
 
 START = datetime.now()
@@ -36,8 +37,12 @@ DAYS = ('lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.')
 MONTHS = 'janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.'.split()
 
 
+def french_day(moment: datetime) -> str:
+    return f'{DAYS[moment.weekday()]} {moment.day} {MONTHS[moment.month-1]}'
+
+
 def french_date(moment: datetime) -> str:
-    return f'{DAYS[moment.weekday()]} {moment.day} {MONTHS[moment.month-1]}   {moment:%H:%M}'
+    return f'{french_day(moment)}   {moment:%H:%M}'
 
 
 
@@ -46,33 +51,49 @@ class Programme:
     channel: int
     start: datetime
     title: str
+    minutes: int = 30
+
+    @property
+    def end(self) -> datetime:
+        return self.start + timedelta(minutes=self.minutes)
 
     @property
     def station(self) -> str:
         return CHANNELS[self.channel][0]
 
     @property
+    def recording(self) -> bool:
+        return self.start <= START < self.end
+
+    @property
     def future(self) -> bool:
         return self.start > NOW
 
 
+@lru_cache(maxsize=len(CHANNELS))
 def schedule(channel: int) -> tuple[Programme, ...]:
-    titles = (*CHANNELS[channel][1:], *(LATER[(channel+i) % len(LATER)] for i in range(6)))
-    return tuple(Programme(channel, NOW + timedelta(minutes=30*i), title)
-                 for i, title in enumerate(titles))
+    shows = []
+    start = NOW
+    stop = NOW + timedelta(days=7)
+    durations = (30, 30, 60, 90, 30)
+    titles = (*CHANNELS[channel][1:], *LATER[channel % len(LATER):], *LATER[:channel % len(LATER)])
+    while start < stop:
+        i = len(shows)
+        show = Programme(channel, start, titles[i % len(titles)], durations[i % len(durations)])
+        shows.append(show)
+        start = show.end
+    return tuple(shows)
 
 
 def now_and_next(channel: int) -> tuple[str, str]:
-    current, following, later = schedule(channel)[:3]
+    def line(show: Programme) -> str:
+        return f'{show.start:%H:%M} - {show.minutes} minutes : {show.title}'
 
-    def line(show: Programme, end: datetime) -> str:
-        minutes = (end - show.start) // timedelta(minutes=1)
-        return f'{show.start:%H:%M} - {minutes} minutes : {show.title}'
-
-    return line(current, following.start), line(following, later.start)
+    current, following = schedule(channel)[:2]
+    return line(current), line(following)
 
 
 def library() -> list[Programme]:
-    return [schedule(2)[2], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône'),
+    return [schedule(2)[2], schedule(1)[0], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône'),
             Programme(0, NOW-timedelta(days=1), 'Les sommets'),
             Programme(1, NOW-timedelta(days=2), 'Plages secrètes')]

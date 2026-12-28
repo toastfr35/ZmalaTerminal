@@ -1,5 +1,6 @@
 """Optional TV navigation for the interactive, offline Terminal fixture."""
 from enum import Enum
+from datetime import timedelta
 from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, Programme, library, schedule
 from zmala_terminal.common.model import State
 
@@ -92,6 +93,11 @@ class Navigation:
         elif self.page == Page.RECORDINGS and self.recordings:
             self.recording = (self.recording + step) % len(self.recordings)
 
+    def jump_day(self, direction: int) -> None:
+        shows = schedule(self.row)
+        target = shows[self.slot].start + timedelta(days=direction)
+        self.slot = next((i for i, show in enumerate(shows) if show.end > target), len(shows)-1)
+
     def open(self) -> None:
         if self.dialog:
             self.manage()
@@ -109,7 +115,12 @@ class Navigation:
         elif self.page == Page.LIVE:
             self.page = Page.HOME
         elif self.page == Page.RECORDINGS and self.recordings:
-            self.offer(('Cancel recording',) if self.programme.future else ('Play', 'Delete'))
+            if self.programme.recording:
+                self.offer(('Stop',))
+            elif self.programme.future:
+                self.offer(('Cancel recording',))
+            else:
+                self.offer(('Play', 'Delete'))
         elif self.page == Page.PLAYER:
             self.paused = not self.paused
 
@@ -127,7 +138,7 @@ class Navigation:
             self.recordings.append(self.programme)
             self.recordings.sort(key=lambda item: item.start, reverse=True)
             self.recording = self.recordings.index(self.programme)
-        elif action in ('Delete', 'Cancel recording'):
+        elif action in ('Delete', 'Cancel recording', 'Stop'):
             self.offer(('Keep', 'Confirm'))
         elif action == 'Confirm':
             self.recordings.remove(self.programme)
