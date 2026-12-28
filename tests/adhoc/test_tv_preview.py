@@ -237,7 +237,8 @@ class SettingsAccess(unittest.TestCase):
             preview = Preview(app)
             def centres():
                 return [preview.canvas.coords(item) for item in preview.canvas.find_all()
-                        if preview.canvas.type(item) == 'image' and 'card-frame' not in preview.canvas.gettags(item)]
+                        if preview.canvas.type(item) == 'image' and not preview.canvas.gettags(item)]
+            self.assertTrue(preview.canvas.find_withtag('linen'))
             home = centres()
             preview.press('left')
             self.assertEqual(centres(), home)

@@ -8,7 +8,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
-from tests.support.terminal.tv_art import channel_logo, landscape, menu_art
+from tests.support.terminal.tv_art import ASSETS, channel_logo, landscape, menu_art
 from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, french_day, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
@@ -48,6 +48,8 @@ class Preview:
         self.nav = Navigation(app.model)
         self.nav.toggle_tv()
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
+        self.linen = Image.open(ASSETS/'linen.png').convert('RGB')
+        self.backdrop = None
         self.art = dict(zip(MENU, menu_art(), strict=True))
         self.scenes = [landscape(i) for i in range(9)]
         self.images = []
@@ -249,6 +251,8 @@ class Preview:
             self.clock.place_forget()
             self.playback()
             return
+        if self.nav.page != Page.PLAYER:
+            self.draw_background()
         self.app.draw_connectivity(True)
         self.app.top.lift()
         mark = self.station_marks[self.nav.row] if self.nav.page == Page.PROGRAMMES else ''
@@ -270,6 +274,12 @@ class Preview:
         if self.nav.dialog:
             self.dialog()
         self.canvas.create_rectangle(0, 0, self.w, 72, fill='black', outline='', tags='status-strip')
+
+    def draw_background(self) -> None:
+        size = self.w, self.h-72
+        if self.backdrop is None or (self.backdrop.width(), self.backdrop.height()) != size:
+            self.backdrop = ImageTk.PhotoImage(ImageOps.fit(self.linen, size))
+        self.canvas.create_image(0, 72, image=self.backdrop, anchor='nw', tags='linen')
 
     def label(self, point, title, style):
         size, color = style
@@ -313,7 +323,7 @@ class Preview:
         pad = round(9*self.scale)
         radius = round(20*self.scale)
         bounds = width+2*pad, height+2*pad
-        frame = Image.new('RGB', (bounds[0]*3, bounds[1]*3), NIGHT)
+        frame = Image.new('RGBA', (bounds[0]*3, bounds[1]*3))
         pen = ImageDraw.Draw(frame)
 
         def rounded(inset, colour):
