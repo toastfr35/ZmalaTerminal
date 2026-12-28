@@ -365,7 +365,7 @@ class Preview:
 
     def programmes(self):
         shows = schedule(self.nav.row, self.nav.moment)
-        columns = (.115, .269, .422, .709)
+        columns = (.115, .269, .392, .679)
         self.guide_headings(columns, ('Jour', 'Début', 'Durée', 'Titre'))
         rows = self.guide_rows(len(shows), self.nav.slot)
         for day, group in groupby(rows, key=lambda row: shows[row[0]].start.date()):
@@ -375,7 +375,7 @@ class Preview:
                 show = shows[index]
                 current = show.on_air(self.nav.moment)
                 fill = '#16483f' if current else colour
-                self.guide_band((y, pitch), (.327, .517), (fill, index == self.nav.slot))
+                self.guide_band((y, pitch), (.327, .457), (fill, index == self.nav.slot))
                 values = (f'{show.start:%H:%M}', show.duration_label(self.nav.moment), show.title)
                 self.guide_cells((y, pitch), columns[1:], values)
                 if show in self.nav.recordings:

@@ -1812,7 +1812,7 @@ and system information pages.
   The seven-day schedule begins with the current simulated programme.
   The channel logo precedes the
   clock. The day appears once, centred on its visible rows. Green marks
-  the current programme and its remaining minutes. Future rows show full
+  the current programme and its remaining minutes (e.g. + 30 min). Future rows show full
   durations. The purple outline tracks the selection independently. Backgrounds
   alternate by start date. Arrows move one row and Page Up/Down jumps one
   day. Enter on the current programme tunes in.

@@ -73,7 +73,7 @@ class Programme:
     def duration_label(self, moment: datetime) -> str:
         if self.on_air(moment):
             remaining = ceil((self.end-moment).total_seconds()/60)
-            return f'Reste {remaining} min'
+            return f'+ {remaining} min'
         return f'{self.minutes} min'
 
 

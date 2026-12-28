@@ -61,11 +61,11 @@ class PreviewNavigation(unittest.TestCase):
     def test_remaining_minutes_round_up_and_advance_at_the_end(self):
         current, following = schedule(0)[:2]
         moment = current.end-timedelta(seconds=61)
-        self.assertEqual(current.duration_label(moment), 'Reste 2 min')
+        self.assertEqual(current.duration_label(moment), '+ 2 min')
         self.assertEqual(following.duration_label(moment), '30 min')
-        self.assertEqual(current.duration_label(current.end-timedelta(seconds=1)), 'Reste 1 min')
+        self.assertEqual(current.duration_label(current.end-timedelta(seconds=1)), '+ 1 min')
         self.assertEqual(schedule(0, current.end)[0], following)
-        self.assertEqual(following.duration_label(current.end), 'Reste 30 min')
+        self.assertEqual(following.duration_label(current.end), '+ 30 min')
 
     def test_rollover_keeps_the_selected_programme_and_expires_booking_dialog(self):
         self.open_schedule()
@@ -404,11 +404,20 @@ class SettingsAccess(unittest.TestCase):
             self.assertTrue(preview.clock.cget('image'))
             app.root.geometry('900x620')
             app.root.update_idletasks()
+            preview.nav.update_clock(NOW)
+            preview.draw()
+            remaining = next(item for item in preview.canvas.find_all()
+                             if preview.canvas.type(item) == 'text'
+                             and preview.canvas.itemcget(item, 'text') == '+ 30 min')
+            left, _, right, _ = preview.canvas.bbox(remaining)
+            self.assertGreater(left, .327*preview.w)
+            self.assertLess(right, .457*preview.w)
             preview.clock.configure(text='mercredi 30 septembre   23:59')
             app.root.update_idletasks()
             self.assertEqual(preview.clock.winfo_width(), preview.clock.winfo_reqwidth())
             self.assertLess(preview.clock.winfo_width(), app.connectivity.winfo_x())
-            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 26)
+            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')),
+                             2*len(preview.canvas.find_withtag('guide-row')))
             self.assertEqual([preview.canvas.itemcget(item, 'text')
                               for item in preview.canvas.find_withtag('guide-heading')],
                              ['Jour', 'Début', 'Durée', 'Titre'])
