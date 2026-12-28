@@ -8,8 +8,8 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
-from tests.support.terminal.tv_art import channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, now_and_next, schedule
+from tests.support.terminal.tv_art import ASSETS, channel_logo, landscape, menu_art
+from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, LOGOS, french_date, french_day, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
@@ -44,9 +44,12 @@ class Preview:
         self.clock = tk.Label(app.top, fg=FG, bg='black', font=('Segoe UI', -23, 'bold'))
         self.clock_text = ''
         self.logos = [channel_logo(key) for key in LOGOS]
+        self.station_marks = [ImageTk.PhotoImage(ImageOps.contain(logo, (100, 46))) for logo in self.logos]
         self.nav = Navigation(app.model)
         self.nav.toggle_tv()
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
+        self.linen = Image.open(ASSETS/'linen.png').convert('RGB')
+        self.backdrop = None
         self.art = dict(zip(MENU, menu_art(), strict=True))
         self.scenes = [landscape(i) for i in range(9)]
         self.images = []
@@ -104,6 +107,10 @@ class Preview:
                 return
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
+        elif (event.keysym in ('Prior', 'Next') and self.nav.page == Page.PROGRAMMES
+              and self.app.model.state == State.HOME and not self.nav.dialog):
+            self.nav.jump_day(1 if event.keysym == 'Next' else -1)
+            self.draw()
         elif (event.keysym in ('Up', 'Down') and self.nav.page == Page.CHANNELS
               and self.app.model.state == State.HOME):
             self.press(event.keysym.lower())
@@ -244,9 +251,13 @@ class Preview:
             self.clock.place_forget()
             self.playback()
             return
+        if self.nav.page != Page.PLAYER:
+            self.draw_background()
         self.app.draw_connectivity(True)
         self.app.top.lift()
-        self.clock.place(x=0, y=0, width=self.app.status_width, height=60)
+        mark = self.station_marks[self.nav.row] if self.nav.page == Page.PROGRAMMES else ''
+        self.clock.configure(image=mark, compound='left', padx=6)
+        self.clock.place(x=0, y=0, width=self.app.status_width+120, height=60)
         self.clock.lift()
         if self.nav.page == Page.HOME:
             self.home()
@@ -263,6 +274,12 @@ class Preview:
         if self.nav.dialog:
             self.dialog()
         self.canvas.create_rectangle(0, 0, self.w, 72, fill='black', outline='', tags='status-strip')
+
+    def draw_background(self) -> None:
+        size = self.w, self.h-72
+        if self.backdrop is None or (self.backdrop.width(), self.backdrop.height()) != size:
+            self.backdrop = ImageTk.PhotoImage(ImageOps.fit(self.linen, size))
+        self.canvas.create_image(0, 72, image=self.backdrop, anchor='nw', tags='linen')
 
     def label(self, point, title, style):
         size, color = style
@@ -306,7 +323,7 @@ class Preview:
         pad = round(9*self.scale)
         radius = round(20*self.scale)
         bounds = width+2*pad, height+2*pad
-        frame = Image.new('RGB', (bounds[0]*3, bounds[1]*3), NIGHT)
+        frame = Image.new('RGBA', (bounds[0]*3, bounds[1]*3))
         pen = ImageDraw.Draw(frame)
 
         def rounded(inset, colour):
@@ -341,91 +358,118 @@ class Preview:
         self.label((w*.5, h*.925), following, (26, MUTED))
 
     def programmes(self):
-        w, h = self.w, self.h
-        row, slot = self.nav.row, self.nav.slot
-        self.label((w*.5, h*.18), CHANNELS[row][0], (40, FG))
-        shows = schedule(row)
-        start = max(0, min(slot-2, len(shows)-5))
-        for i in range(start, start+5):
-            show = shows[i]
-            x = w*(.12+.19*(i-start))
-            colour = FG if i == slot else MUTED
-            self.label((x, h*.293), show.start.strftime('%H:%M') if i else 'En cours', (26, colour))
-            self.tile((x, h*.496), (w*.165, w*.145), (PANEL, i == slot))
-            self.cover((x, h*.496-w*.026), self.scenes[(row+i) % len(self.scenes)], (w*.165, w*.093))
-            self.label((x, h*.496+w*.046), show.title, (21, FG))
+        shows = schedule(self.nav.row)
+        columns = (.13, .31, .44, .57, .79)
+        headings = ('Jour', 'Début', 'Fin', 'Durée', 'Titre')
+        self.guide_headings(columns, headings)
+        for index, y, pitch in self.guide_rows(len(shows), self.nav.slot):
+            show = shows[index]
+            alternate = (show.start.date()-shows[0].start.date()).days % 2
+            self.guide_band((y, pitch), (.24, .375, .505, .635),
+                            ('#25394a' if alternate else PANEL, index == self.nav.slot))
+            values = (french_day(show.start), f'{show.start:%H:%M}', f'{show.end:%H:%M}',
+                      f'{show.minutes} min', show.title)
+            self.guide_cells((y, pitch), columns, values)
             if show in self.nav.recordings:
-                self.label((x, h*.69), '●  Programmé', (20, RED))
-        show = self.nav.programme
-        self.label((w*.5, h*.82), f'{show.start:%H:%M}    ·    {show.title}', (32, FG))
+                self.canvas.create_oval(self.w*.93-6, y-6, self.w*.93+6, y+6, fill=RED, outline='')
 
     def guide(self):
-        width = self.w
+        columns = (.335, .747)
+        self.guide_headings(columns, ('En ce moment', 'Ensuite'))
+        for index, y, pitch in self.guide_rows(len(CHANNELS), self.nav.row):
+            self.guide_band((y, pitch), (.137, .54), (PANEL, index == self.nav.row))
+            self.logo(index, (.077*self.w, y), (.091*self.w, pitch-12))
+            self.guide_cells((y, pitch), columns, CHANNELS[index][1:])
+
+    def guide_headings(self, columns, titles):
+        for x, title in zip(columns, titles, strict=True):
+            self.canvas.create_text(x*self.w, 94, text=title, fill=MUTED, tags='guide-heading',
+                                    font=('Segoe UI', -min(27, round(23*self.scale)), 'bold'))
+
+    def guide_rows(self, count, selected):
         top = 116
         available = self.h-top-12
-        count = len(CHANNELS)
         visible = min(count, max(1, available//45))
         pitch = available/visible
-        selected = self.nav.row
         start = max(0, min(selected-visible//2, count-visible))
-        columns = (.335*width, .747*width)
-        for x, title in zip(columns, ('En ce moment', 'Ensuite')):
-            self.label((x, 94), title, (23, MUTED))
+        self.scroll_indicator((top, available), (start, visible, count))
         for offset in range(visible):
-            index = start+offset
-            y = top+(offset+.5)*pitch
-            active = selected == index
-            self.canvas.create_rectangle(.021*width, y-pitch/2+2, .956*width, y+pitch/2-2,
-                                         fill='#303355' if active else PANEL, outline=ACCENT if active else '',
-                                         width=3, tags='guide-row')
-            for x in (.137*width, .54*width):
-                self.canvas.create_line(x, y-pitch/2+4, x, y+pitch/2-4, fill=NIGHT, width=1,
-                                        tags='guide-divider')
-            self.logo(index, (.077*width, y), (.091*width, pitch-12))
-            for x, title in zip(columns, CHANNELS[index][1:]):
-                self.canvas.create_text(x, y, text=title, fill=FG if active else '#ced9e9',
-                                        font=('Segoe UI', -min(27, round(pitch*.51)), 'bold'))
-        self.scroll_indicator((top, available), (start, visible))
+            yield start+offset, top+(offset+.5)*pitch, pitch
+
+    def guide_band(self, geometry, dividers, style):
+        y, pitch = geometry
+        colour, active = style
+        self.canvas.create_rectangle(.021*self.w, y-pitch/2+2, .956*self.w, y+pitch/2-2,
+                                     fill='#39355d' if active else colour, outline=ACCENT if active else '',
+                                     width=3, tags='guide-row')
+        for x in dividers:
+            self.canvas.create_line(x*self.w, y-pitch/2+4, x*self.w, y+pitch/2-4, fill=NIGHT,
+                                    width=1, tags='guide-divider')
+
+    def guide_cells(self, geometry, columns, values):
+        y, pitch = geometry
+        size = min(27, round(pitch*.51), round(self.w*.023))
+        for x, text in zip(columns, values, strict=True):
+            self.canvas.create_text(x*self.w, y, text=text, fill=FG, font=('Segoe UI', -size, 'bold'))
 
     def scroll_indicator(self, bounds, window):
         top, height = bounds
-        start, visible = window
+        start, visible, count = window
         x = self.w*.978
-        unit = height/len(CHANNELS)
-        self.canvas.create_line(x, top, x, top+height, width=10, fill=PANEL, tags='guide-track')
-        self.canvas.create_line(x, top+unit*start, x, top+unit*(start+visible),
-                                width=10, fill=ACCENT, tags='guide-thumb')
+        first, last = top+5, top+height-5
+        length = max(12, (last-first)*visible/count)
+        position = start/max(1, count-visible)
+        thumb = first+(last-first-length)*position
+        self.canvas.create_line(x, first, x, last, width=10, capstyle='round', fill=PANEL, tags='guide-track')
+        self.canvas.create_line(x, thumb, x, thumb+length, width=10, capstyle='round',
+                                fill=ACCENT, tags='guide-thumb')
+
 
     def recordings(self):
         selected = self.nav.recording
-        rows = [(french_date(show.start), show.title, 'Programmé' if show.future else 'Enregistré')
-                for show in self.nav.recordings]
-        titles = ('Date et heure', 'Programme', 'État')
+        rows = self.nav.recordings
         self.label((self.w*.5, self.h*.163), self.nav.page.value, (40, FG))
         if not rows:
             self.label((self.w*.5, self.h*.48), 'Aucun enregistrement', (34, MUTED))
             return
-        self.table_row(.252, titles, (23, MUTED))
+        dividers = (.135, .285, .815)
+        columns = (.21, .55, .885)
+        for x, title in zip(columns, ('Date et heure', 'Programme', 'État'), strict=True):
+            self.label((x*self.w, self.h*.255), title, (23, MUTED))
         start = max(0, min(selected-2, len(rows)-5))
+        if len(rows) > 5:
+            self.scroll_indicator((self.h*.288, self.h*.54), (start, 5, len(rows)))
         for i in range(start, min(start+5, len(rows))):
-            y = .335+(i-start)*.109
-            self.canvas.create_rectangle(.045*self.w, (y-.045)*self.h, .955*self.w, (y+.045)*self.h,
-                                         fill=PANEL, outline=ACCENT if selected == i else PANEL, width=4)
-            self.table_row(y, rows[i], (25, FG if selected == i else MUTED))
-
-    def table_row(self, y, values, style):
-        for x, text in zip((.24, .52, .81), values):
-            self.label((x*self.w, y*self.h), text, style)
-
+            show = rows[i]
+            y = self.h*(.337+(i-start)*.109)
+            status, colour = ('Enregistré', '#113f32')
+            if show.future:
+                status, colour = 'Programmé', '#594610'
+            elif show.recording:
+                status, colour = 'En cours', '#621f2c'
+            self.canvas.create_rectangle(.025*self.w, y-.047*self.h, .955*self.w, y+.047*self.h,
+                                         fill=colour, outline=ACCENT if selected == i else '',
+                                         width=4, tags='recording-row')
+            self.logo(show.channel, (.08*self.w, y), (.088*self.w, .066*self.h))
+            for x in dividers:
+                self.canvas.create_line(x*self.w, y-.043*self.h, x*self.w, y+.043*self.h, fill=NIGHT)
+            date_x, title_x, status_x = columns
+            self.label((date_x*self.w, y-.018*self.h), french_day(show.start), (20, FG))
+            self.label((date_x*self.w, y+.018*self.h), f'{show.start:%H:%M}', (21, FG))
+            self.canvas.create_text(title_x*self.w, y, text=show.title, fill=FG,
+                                    font=('Segoe UI', -round(25*self.scale), 'bold'), tags='recording-title')
+            self.label((status_x*self.w, y), status, (22, FG))
 
     def dialog(self):
         w, h = self.w, self.h
-        labels = {'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
+        labels = {'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
                   'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Déprogrammer'}
         show = self.nav.programme
         prompt = 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
         if 'Confirm' in self.nav.dialog:
             prompt = 'Annuler cet enregistrement ?' if show.future else 'Supprimer cet enregistrement ?'
+            if show.recording:
+                prompt = 'Arrêter et supprimer cet enregistrement ?'
         self.canvas.create_rectangle(0, 72, w, h, fill='black', stipple='gray75')
         self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
         self.label((w*.5, h*.275), prompt, (40, FG))

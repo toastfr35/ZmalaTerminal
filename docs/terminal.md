@@ -1797,11 +1797,17 @@ and system information pages.
   The previous window mode is restored. The TV menus omit keyboard hints.
 * TV guide identifies stations by logo. The number of rows follows the
   window height. The bar at the right marks the visible part of the list.
-  Move between simulated now/next rows with the
-  arrows. Enter opens five programme cards at a time. Enter on Now tunes in.
+  Use the arrows to select a channel and Enter to see seven days from the
+  start of the current simulated programme. The channel logo precedes the
+  clock. Each row shows day, start, end, duration and title. Backgrounds
+  alternate by start date. Arrows move one row and Page Up/Down jumps one
+  day. Enter on the current programme tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
   or dismiss with Esc. Scheduled programmes can be cancelled from the guide.
-* Recordings lists scheduled and completed programmes by descending start time.
+* Recordings lists programmes by descending start time with channel logos.
+  Dark yellow means scheduled, dark red means recording and dark green means
+  completed. Each state also has a text label. Stopping and removing an
+  in-progress sample requires confirmation.
   Enter opens the available actions. Play a completed programme and press Enter
   to pause or resume. Delete and Cancel recording require confirmation.
   Esc backs out one level.

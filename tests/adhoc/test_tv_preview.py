@@ -1,6 +1,7 @@
 """Navigation checks for the non-shipping TV preview."""
 import sys
 import unittest
+from datetime import timedelta
 
 from tests.support.terminal.tv_listings import CHANNELS, NOW, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
@@ -46,6 +47,32 @@ class PreviewNavigation(unittest.TestCase):
                 self.assertEqual(now_and_next(index), (
                     f'{NOW:%H:%M} - 30 minutes : {current}',
                     f'{schedule(index)[1].start:%H:%M} - 30 minutes : {following}'))
+
+    def test_seven_days_are_contiguous_on_every_channel(self):
+        for channel in range(len(CHANNELS)):
+            shows = schedule(channel)
+            self.assertEqual(shows[0].start, NOW)
+            self.assertEqual(shows[-1].end, NOW + timedelta(days=7))
+            self.assertTrue(all(a.end == b.start for a, b in zip(shows, shows[1:])))
+
+    def test_day_navigation_and_booking_at_the_end_of_the_week(self):
+        self.nav.toggle_tv()
+        self.nav.move(1)
+        self.nav.open()
+        self.nav.open()
+        self.nav.jump_day(-1)
+        self.assertEqual(self.nav.slot, 0)
+        self.nav.jump_day(1)
+        self.assertEqual(self.nav.programme.start, NOW+timedelta(days=1))
+        self.nav.jump_day(-1)
+        self.assertEqual(self.nav.slot, 0)
+        for _ in range(7):
+            self.nav.jump_day(1)
+        self.nav.move(1)
+        self.assertEqual(self.nav.programme, schedule(0)[-1])
+        self.nav.open()
+        self.nav.open()
+        self.assertEqual(self.nav.recordings[0], schedule(0)[-1])
 
     def test_guide_tunes_and_returns(self):
         self.nav.toggle_tv()
@@ -135,11 +162,29 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.page, Page.HOME)
         self.assertFalse(self.nav.adjusting)
 
-    def test_paused_recording_survives_call(self):
+    def test_in_progress_recording_requires_confirmation_to_stop(self):
         self.nav.toggle_tv()
         self.nav.move(2)
         self.nav.open()
         self.nav.move(1)
+        show = self.nav.programme
+        self.assertTrue(show.recording)
+        self.nav.open()
+        self.assertEqual(self.nav.dialog, ('Stop',))
+        self.nav.open()
+        self.nav.back()
+        self.assertIn(show, self.nav.recordings)
+        self.nav.open()
+        self.nav.open()
+        self.nav.move(1)
+        self.nav.open()
+        self.assertNotIn(show, self.nav.recordings)
+
+    def test_paused_recording_survives_call(self):
+        self.nav.toggle_tv()
+        self.nav.move(2)
+        self.nav.open()
+        self.nav.move(2)
         self.nav.open()
         self.nav.open()
         self.nav.open()
@@ -192,7 +237,8 @@ class SettingsAccess(unittest.TestCase):
             preview = Preview(app)
             def centres():
                 return [preview.canvas.coords(item) for item in preview.canvas.find_all()
-                        if preview.canvas.type(item) == 'image' and 'card-frame' not in preview.canvas.gettags(item)]
+                        if preview.canvas.type(item) == 'image' and not preview.canvas.gettags(item)]
+            self.assertTrue(preview.canvas.find_withtag('linen'))
             home = centres()
             preview.press('left')
             self.assertEqual(centres(), home)
@@ -214,7 +260,12 @@ class SettingsAccess(unittest.TestCase):
             preview.press('right')
             preview.press('green')
             preview.press('green')
-            self.assertEqual(len(centres()), 5)
+            self.assertEqual(len(preview.canvas.find_withtag('guide-row')), 13)
+            self.assertTrue(preview.clock.cget('image'))
+            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 52)
+            self.assertEqual(preview.canvas.itemcget('guide-thumb', 'capstyle'), 'round')
+            preview.press('red')
+            self.assertFalse(preview.clock.cget('image'))
 
     def test_guide_rows_respond_to_height_and_track_the_visible_range(self):
         from tests.support.terminal.tv_preview import NIGHT, Preview
@@ -235,6 +286,7 @@ class SettingsAccess(unittest.TestCase):
             text = {canvas.itemcget(item, 'text') for item in canvas.find_all() if canvas.type(item) == 'text'}
             self.assertFalse(text.intersection(name for name, _, _ in CHANNELS))
             self.assertNotIn('Guide TV', text)
+            self.assertEqual(canvas.itemcget('guide-track', 'capstyle'), 'round')
             self.assertEqual(canvas.coords('guide-thumb')[1], canvas.coords('guide-track')[1])
             preview.press('left')
             self.assertAlmostEqual(canvas.coords('guide-thumb')[3], canvas.coords('guide-track')[3])
@@ -243,6 +295,32 @@ class SettingsAccess(unittest.TestCase):
             self.assertLess(len(canvas.find_withtag('guide-row')), rows)
             preview.press('green')
             self.assertEqual(preview.nav.programme.station, CHANNELS[-1][0])
+            app.root.geometry('1920x1080')
+            pump(app)
+            for heading in canvas.find_withtag('guide-heading'):
+                self.assertGreaterEqual(canvas.bbox(heading)[1], 72)
+                self.assertLessEqual(canvas.bbox(heading)[3], 116)
+
+    def test_recording_colours_remain_visible_on_selection(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            preview.press('right')
+            preview.press('right')
+            preview.press('green')
+            for _ in range(3):
+                canvas = preview.canvas
+                rows = canvas.find_withtag('recording-row')
+                self.assertEqual(len(rows), len(preview.images))
+                titles = canvas.find_withtag('recording-title')
+                self.assertEqual(len(titles), len(rows))
+                for title in titles:
+                    left, _, right, _ = canvas.bbox(title)
+                    self.assertGreater(left, .285*preview.w)
+                    self.assertLess(right, .815*preview.w)
+                self.assertEqual(len({canvas.itemcget(row, 'fill') for row in rows}), 3)
+                preview.press('right')
 
     def test_french_header_and_logos(self):
         from tests.support.terminal.tv_preview import Preview
