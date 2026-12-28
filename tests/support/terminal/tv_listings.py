@@ -33,12 +33,18 @@ LOGOS = ('tf1 france-2 france-3 france-4 france-5 m6 arte lcp w9 tmc tfx gulli b
          'c-news lci franceinfo c-star t18 novo19 tf1-series-films lequipe').split()
 LATER = ('Grand large', 'Au fil de l’eau', 'Ciel d’été', 'Bouquinistes', 'En musique',
          'Train de nuit', 'Horizons', 'Le phare', 'Dernière édition')
+FULL_DAYS = 'lundi mardi mercredi jeudi vendredi samedi dimanche'.split()
+FULL_MONTHS = 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre'.split()
 DAYS = ('lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.')
 MONTHS = 'janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.'.split()
 
 
 def french_day(moment: datetime) -> str:
     return f'{DAYS[moment.weekday()]} {moment.day} {MONTHS[moment.month-1]}'
+
+
+def header_date(moment: datetime) -> str:
+    return f'{FULL_DAYS[moment.weekday()]} {moment.day} {FULL_MONTHS[moment.month-1]}   {moment:%H:%M}'
 
 
 def french_date(moment: datetime) -> str:

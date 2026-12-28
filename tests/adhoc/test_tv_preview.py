@@ -1,9 +1,9 @@
 """Navigation checks for the non-shipping TV preview."""
 import sys
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from tests.support.terminal.tv_listings import CHANNELS, NOW, schedule
+from tests.support.terminal.tv_listings import CHANNELS, NOW, header_date, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from zmala_terminal.common.model import TerminalModel, State
 
@@ -34,6 +34,9 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.open()
         self.assertEqual(self.nav.page, Page.LIVE)
         self.assertEqual(self.nav.channel, 9)
+
+    def test_header_spells_out_the_day_and_month(self):
+        self.assertEqual(header_date(datetime(2026, 12, 28, 22, 22)), 'lundi 28 décembre   22:22')
 
     def test_disabled_stays_on_family(self):
         self.nav.back()
@@ -296,6 +299,12 @@ class SettingsAccess(unittest.TestCase):
             preview.press('green')
             self.assertEqual(len(preview.canvas.find_withtag('guide-row')), 13)
             self.assertTrue(preview.clock.cget('image'))
+            app.root.geometry('900x620')
+            app.root.update_idletasks()
+            preview.clock.configure(text='mercredi 30 septembre   23:59')
+            app.root.update_idletasks()
+            self.assertEqual(preview.clock.winfo_width(), preview.clock.winfo_reqwidth())
+            self.assertLess(preview.clock.winfo_width(), app.connectivity.winfo_x())
             self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 39)
             self.assertEqual(preview.canvas.itemcget('guide-thumb', 'capstyle'), 'round')
             preview.press('red')

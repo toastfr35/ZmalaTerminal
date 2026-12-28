@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageOps, ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import ASSETS, channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, french_day, schedule
+from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, french_day, header_date, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.tv_power import hdmi_commands
 from tests.support.terminal.ui_fixture import terminal_fixture
@@ -257,7 +257,7 @@ class Preview:
         self.app.top.lift()
         mark = self.station_marks[self.nav.row] if self.nav.page == Page.PROGRAMMES else ''
         self.clock.configure(image=mark, compound='left', padx=24 if mark else 6)
-        self.clock.place(x=0, y=0, width=self.app.status_width+120, height=60)
+        self.clock.place(x=0, y=0, height=60)
         self.clock.lift()
         if self.nav.page == Page.HOME:
             self.home()
@@ -533,7 +533,7 @@ class Preview:
         self.poll_power()
         self.app.server_seen = now
         moment = datetime.now()
-        stamp = french_date(moment)
+        stamp = header_date(moment)
         if stamp != self.clock_text:
             self.clock_text = stamp
             self.clock.configure(text=stamp, anchor='w')
