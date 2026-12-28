@@ -1776,6 +1776,13 @@ F2 switches between the four-card home carousel and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
+Hold Esc (red) for seven seconds on home or contacts to open Settings.
+The progress display starts after two seconds. Change the existing portrait
+count and press Enter to save, then Esc and Enter to exit. The selected home
+card stays centred. Three slots show three options and five slots show all
+four options once. The preview keeps changes in memory and omits hardware,
+maintenance, update and system information pages.
+
 Try each path with the same keyboard.
 
 * TV channels opens a moving sample scene. Change channel with the arrows,
