@@ -1774,7 +1774,7 @@ Run `python -m tests.support.terminal.tv_preview` from the checkout with the Win
 Terminal dependencies and Pillow. This isolated fixture starts in French with TV enabled.
 The preview uses 21 French TNT channel identities and fictional programmes.
 The date and clock follow local time. The guide starts at the half-hour
-containing launch time and stays fixed for repeatable tests. Calls and
+containing launch time and advances with the local clock. Calls and
 Settings use the existing Terminal language controls. TV labels stay French.
 F2 switches between the five fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
@@ -1799,7 +1799,9 @@ and system information pages.
   window height. The bar at the right marks the visible part of the list.
   Use the arrows to select a channel and Enter to see seven days from the
   start of the current simulated programme. The channel logo precedes the
-  clock. Each row shows day, start, end, duration and title. Backgrounds
+  clock. The day appears once, centred on its visible rows. Green marks
+  the current programme and its remaining minutes. Future rows show full
+  durations. The purple outline tracks the selection independently. Backgrounds
   alternate by start date. Arrows move one row and Page Up/Down jumps one
   day. Enter on the current programme tunes in.
   On a future programme, Enter opens a recording dialog. Confirm with Enter
