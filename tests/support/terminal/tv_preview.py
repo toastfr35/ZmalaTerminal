@@ -373,7 +373,8 @@ class Preview:
 
     def guide_headings(self, columns, titles):
         for x, title in zip(columns, titles, strict=True):
-            self.label((x*self.w, 94), title, (23, MUTED))
+            self.canvas.create_text(x*self.w, 94, text=title, fill=MUTED, tags='guide-heading',
+                                    font=('Segoe UI', -min(27, round(23*self.scale)), 'bold'))
 
     def guide_rows(self, count, selected):
         top = 116

@@ -294,6 +294,11 @@ class SettingsAccess(unittest.TestCase):
             self.assertLess(len(canvas.find_withtag('guide-row')), rows)
             preview.press('green')
             self.assertEqual(preview.nav.programme.station, CHANNELS[-1][0])
+            app.root.geometry('1920x1080')
+            pump(app)
+            for heading in canvas.find_withtag('guide-heading'):
+                self.assertGreaterEqual(canvas.bbox(heading)[1], 72)
+                self.assertLessEqual(canvas.bbox(heading)[3], 116)
 
     def test_recording_colours_remain_visible_on_selection(self):
         from tests.support.terminal.tv_preview import Preview
