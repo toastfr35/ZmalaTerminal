@@ -1786,7 +1786,9 @@ Family calls carousel. Home always shows four fixed cards with a moving frame.
 The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
-* TV channels shows seven cards at a time. Enter watches the selected channel.
+* TV channels shows seven cards above the current and next programmes.
+  Each line gives the start time, full duration in minutes and title for the
+  highlighted channel. Enter watches the selected channel.
   Use the arrows to change channels during playback or Enter to browse again.
   Space opens the simulated volume control. Space or Esc closes it.
 * TV guide uses a simulated schedule. Move between now/next rows with the

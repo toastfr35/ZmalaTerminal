@@ -6,7 +6,7 @@ from PIL import ImageTk
 
 from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import channel_logo, landscape, menu_art
-from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, schedule
+from tests.support.terminal.tv_listings import CHANNELS, LOGOS, french_date, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from tests.support.terminal.ui_fixture import terminal_fixture
 from zmala_terminal.common.carousel import carousel_contacts
@@ -218,14 +218,16 @@ class Preview:
     def channels(self):
         w, h = self.w, self.h
         row = self.nav.row
-        self.label((w*.5, h*.2), 'Chaînes TV', (46, FG))
+        centre = h*.342
         for i, channel in enumerate(carousel_contacts(range(len(CHANNELS)), row, 7)):
             x = w*(.08+.14*i)
-            self.tile((x, h*.47), (w*.12, w*.132), (PANEL, i == 3))
-            self.logo(channel, (x, h*.47-w*.017), (w*.096, w*.068))
+            self.tile((x, centre), (w*.12, w*.145), (PANEL, i == 3))
+            self.logo(channel, (x, centre-w*.017), (w*.096, w*.068))
             name = CHANNELS[channel][0]
-            self.label((x, h*.47+w*.037), name, (17 if len(name)>11 else 21, FG))
-        self.label((w*.5, h*.725), 'En ce moment    ·    '+CHANNELS[row][1], (34, FG))
+            self.label((x, centre+w*.037), name, (17 if len(name)>11 else 21, FG))
+        current, following = now_and_next(row)
+        self.label((w*.5, h*.605), current, (38, FG))
+        self.label((w*.5, h*.713), following, (33, MUTED))
         self.footer('Regarder')
 
     def programmes(self):

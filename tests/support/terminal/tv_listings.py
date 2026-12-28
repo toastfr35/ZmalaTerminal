@@ -66,6 +66,16 @@ def schedule(channel: int) -> tuple[Programme, ...]:
                  for i, title in enumerate(titles))
 
 
+def now_and_next(channel: int) -> tuple[str, str]:
+    current, following, later = schedule(channel)[:3]
+
+    def line(show: Programme, end: datetime) -> str:
+        minutes = (end - show.start) // timedelta(minutes=1)
+        return f'{show.start:%H:%M} - {minutes} minutes : {show.title}'
+
+    return line(current, following.start), line(following, later.start)
+
+
 def library() -> list[Programme]:
     return [schedule(2)[2], Programme(5, NOW-timedelta(hours=2), 'Au fil du Rhône'),
             Programme(0, NOW-timedelta(days=1), 'Les sommets'),

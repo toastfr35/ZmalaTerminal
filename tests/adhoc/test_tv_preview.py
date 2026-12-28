@@ -2,7 +2,7 @@
 import sys
 import unittest
 
-from tests.support.terminal.tv_listings import CHANNELS
+from tests.support.terminal.tv_listings import CHANNELS, NOW, now_and_next, schedule
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
 from zmala_terminal.common.model import TerminalModel, State
 
@@ -30,6 +30,13 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.selection, 0)
         self.nav.navigate('left')
         self.assertEqual(MENU[self.nav.selection], Page.FAMILY)
+
+    def test_channel_summary_matches_guide(self):
+        for index, (_, current, following) in enumerate(CHANNELS):
+            with self.subTest(channel=index):
+                self.assertEqual(now_and_next(index), (
+                    f'{NOW:%H:%M} - 30 minutes : {current}',
+                    f'{schedule(index)[1].start:%H:%M} - 30 minutes : {following}'))
 
     def test_guide_tunes_and_returns(self):
         self.nav.toggle_tv()
@@ -166,6 +173,11 @@ class SettingsAccess(unittest.TestCase):
             preview.press('right')
             preview.press('green')
             self.assertEqual(len(centres()), 7)
+            preview.press('right')
+            labels = [preview.canvas.itemcget(item, 'text') for item in preview.canvas.find_all()
+                      if preview.canvas.type(item) == 'text']
+            self.assertNotIn('Chaînes TV', labels)
+            self.assertEqual([label for label in labels if ' minutes ' in label], list(now_and_next(1)))
             preview.press('red')
             preview.press('right')
             preview.press('green')
