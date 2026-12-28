@@ -119,9 +119,12 @@ class Navigation:
             self.page = MENU[self.selection]
             self.row = self.channel
         elif self.page == Page.GUIDE:
-            self.offer(('Watch', 'See guide', 'Back'))
+            self.offer(('Watch', 'See guide'))
         elif self.page == Page.PROGRAMMES and self.slot:
-            self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record', 'Back'))
+            if self.programme in self.recordings:
+                self.offer_booking_change()
+            else:
+                self.offer(('Record', 'Skip'))
         elif self.page == Page.PROGRAMMES:
             self.channel = self.row
             self.page = Page.LIVE
@@ -131,11 +134,15 @@ class Navigation:
             if self.programme.on_air(self.moment):
                 self.offer(('Stop',))
             elif self.programme.start > self.moment:
-                self.offer(('Cancel recording',))
+                self.offer_booking_change()
             else:
                 self.offer(('Play', 'Delete'))
         elif self.page == Page.PLAYER:
             self.paused = not self.paused
+
+    def offer_booking_change(self) -> None:
+        self.offer(('Cancel recording', 'Keep recording'))
+        self.choice = 1
 
     def offer(self, actions: tuple[str, ...]) -> None:
         self.dialog = actions
@@ -157,8 +164,8 @@ class Navigation:
             self.recordings.append(self.programme)
             self.recordings.sort(key=lambda item: item.start, reverse=True)
             self.recording = self.recordings.index(self.programme)
-        elif action in ('Delete', 'Cancel recording', 'Stop'):
+        elif action in ('Delete', 'Stop'):
             self.offer(('Keep', 'Confirm'))
-        elif action == 'Confirm':
+        elif action in ('Confirm', 'Cancel recording'):
             self.recordings.remove(self.programme)
             self.recording = max(0, min(self.recording, len(self.recordings)-1))

@@ -365,8 +365,8 @@ class Preview:
 
     def programmes(self):
         shows = schedule(self.nav.row, self.nav.moment)
-        columns = (.115, .269, .386, .54, .807)
-        self.guide_headings(columns, ('Jour', 'Début', 'Fin', 'Durée', 'Titre'))
+        columns = (.115, .269, .422, .709)
+        self.guide_headings(columns, ('Jour', 'Début', 'Durée', 'Titre'))
         rows = self.guide_rows(len(shows), self.nav.slot)
         for day, group in groupby(rows, key=lambda row: shows[row[0]].start.date()):
             visible = list(group)
@@ -375,12 +375,11 @@ class Preview:
                 show = shows[index]
                 current = show.on_air(self.nav.moment)
                 fill = '#16483f' if current else colour
-                self.guide_band((y, pitch), (.327, .445, .635), (fill, index == self.nav.slot))
-                values = (f'{show.start:%H:%M}', f'{show.end:%H:%M}',
-                          show.duration_label(self.nav.moment), show.title)
+                self.guide_band((y, pitch), (.327, .517), (fill, index == self.nav.slot))
+                values = (f'{show.start:%H:%M}', show.duration_label(self.nav.moment), show.title)
                 self.guide_cells((y, pitch), columns[1:], values)
                 if show in self.nav.recordings:
-                    self.canvas.create_oval(self.w*.93-6, y-6, self.w*.93+6, y+6, fill=RED, outline='')
+                    self.recording_marker(y, pitch)
             top = visible[0][1]-pitch/2+2
             bottom = visible[-1][1]+pitch/2-2
             self.canvas.create_rectangle(.021*self.w, top, .209*self.w, bottom,
@@ -388,6 +387,20 @@ class Preview:
             self.canvas.create_text(columns[0]*self.w, (top+bottom)/2, text=french_day(day),
                                     fill=FG, font=('Segoe UI', -min(25, round(self.w*.022)), 'bold'),
                                     tags='day-label')
+
+    def recording_marker(self, y, pitch):
+        unit = min(self.w*.0026, (pitch-13)/10)
+        x = self.w*.924
+        self.canvas.create_rectangle(x-9*unit, y-5*unit, x+9*unit, y+5*unit,
+                                     fill='#ffcc67', outline='', tags='recording-marker')
+        self.canvas.create_rectangle(x-8*unit, y-4*unit, x+8*unit, y+1.5*unit, fill=NIGHT, outline='')
+        for reel in (x-5*unit, x+5*unit):
+            self.canvas.create_oval(reel-2*unit, y-3.25*unit, reel+2*unit, y+.75*unit,
+                                    fill=FG, outline='')
+            self.canvas.create_oval(reel-unit, y-2.25*unit, reel+unit, y-.25*unit, fill=NIGHT, outline='')
+        self.canvas.create_rectangle(x-2*unit, y-3*unit, x+2*unit, y+.5*unit, fill=FG, outline='')
+        self.canvas.create_polygon(x-7*unit, y+5*unit, x-6*unit, y+2.5*unit,
+                                   x+6*unit, y+2.5*unit, x+7*unit, y+5*unit, fill=NIGHT)
 
     def guide(self):
         columns = (.376, .762)
@@ -480,39 +493,37 @@ class Preview:
 
     def dialog(self):
         w, h = self.w, self.h
-        labels = {'Watch': 'Regarder', 'See guide': 'Voir le guide', 'Back': 'Retour',
+        labels = {'Watch': 'Regarder', 'See guide': 'Voir le guide', 'Skip': 'Ne pas enregistrer',
                   'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
-                  'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Déprogrammer'}
+                  'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Annuler\nl’enregistrement',
+                  'Keep recording': 'Maintenir\nl’enregistrement'}
         show = self.nav.programme
         self.canvas.create_rectangle(0, 72, w, h, fill='black', stipple='gray75')
         self.tile((w*.5, h*.5), (w*.68, h*.66), (NIGHT, True))
-        if self.nav.page == Page.GUIDE:
-            self.logo(show.channel, (w*.5, h*.272), (w*.16, h*.125))
-        else:
-            self.label((w*.5, h*.275), self.recording_prompt(show), (40, FG))
-        self.label((w*.5, h*.39), show.title, (34, FG))
-        detail = (f'Chaîne {show.channel+1}    ·    {show.start:%H:%M} – {show.end:%H:%M}' if self.nav.page == Page.GUIDE
-                  else f'{show.station}    ·    {french_date(show.start)}')
-        self.label((w*.5, h*.47), detail, (26, MUTED))
-        primary_count = len(self.nav.dialog) - self.nav.dialog.count('Back')
+        channel_dialog = self.nav.page == Page.GUIDE
+        self.logo(show.channel, (w*.5, h*(.272 if channel_dialog else .237)), (w*.16, h*(.125 if channel_dialog else .095)))
+        if not channel_dialog:
+            self.label((w*.5, h*.335), self.recording_prompt(show), (34, FG))
+        self.label((w*.5, h*(.39 if channel_dialog else .414)), show.title, (31, FG))
+        detail = (f'Chaîne {show.channel+1}    ·    {show.start:%H:%M} – {show.end:%H:%M}' if channel_dialog
+                  else french_date(show.start))
+        self.label((w*.5, h*.483), detail, (26, MUTED))
         for i, action in enumerate(self.nav.dialog):
             active = i == self.nav.choice
-            if action == 'Back':
-                centre, size = (w*.5, h*.758), (w*.15, h*.077)
-                colour, font = '#a32436', 22
-            else:
-                x = w*(.5 if primary_count == 1 else .365+.27*i)
-                centre, size = (x, h*.62), (w*.24, h*.12)
-                colour, font = PANEL, 28
-            self.tile(centre, size, (SELECTED_ACTION if active else colour, active))
-            self.label(centre, labels[action], (font, FG))
+            x = w*(.5 if len(self.nav.dialog) == 1 else .35+.30*i)
+            centre = (x, h*.62)
+            self.tile(centre, (w*.27, h*.12), (SELECTED_ACTION if active else PANEL, active))
+            self.canvas.create_text(*centre, text=labels[action], fill=FG, justify='center',
+                                    font=('Segoe UI', -int(26*self.scale), 'bold'))
+        self.tile((w*.5, h*.758), (w*.15, h*.077), ('#a32436', False))
+        self.label((w*.5, h*.758), 'Retour', (22, FG))
 
     def recording_prompt(self, show):
+        if 'Cancel recording' in self.nav.dialog:
+            return 'Enregistrement programmé'
         if 'Confirm' in self.nav.dialog:
             if show.on_air(self.nav.moment):
                 return 'Arrêter et supprimer cet enregistrement ?'
-            if show.start > self.nav.moment:
-                return 'Annuler cet enregistrement ?'
             return 'Supprimer cet enregistrement ?'
         return 'Programmer cet enregistrement ?' if 'Record' in self.nav.dialog else 'Gérer l’enregistrement'
 

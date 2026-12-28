@@ -21,9 +21,9 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.toggle_tv()
         self.nav.open()
         self.nav.move(9)
-        for keys in [('red',), ('left', 'green')]:
+        for keys in [('red',), ('left', 'red')]:
             self.nav.open()
-            self.assertEqual(self.nav.dialog, ('Watch', 'See guide', 'Back'))
+            self.assertEqual(self.nav.dialog, ('Watch', 'See guide'))
             self.assertEqual(self.nav.programme.station, 'TMC')
             for key in keys:
                 self.nav.navigate(key)
@@ -124,12 +124,29 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.move(1)
         selected = self.nav.programme
         self.nav.open()
-        self.assertEqual(self.nav.dialog, ('Record', 'Back'))
+        self.assertEqual(self.nav.dialog, ('Record', 'Skip'))
         self.nav.navigate('right')
         self.nav.navigate('green')
         self.assertEqual(self.nav.dialog, ())
         self.assertEqual(self.nav.programme, selected)
         self.assertNotIn(selected, self.nav.recordings)
+
+    def test_guide_defaults_to_keeping_a_booking_and_can_cancel_it(self):
+        self.open_schedule()
+        self.nav.move(1)
+        show = self.nav.programme
+        self.nav.open()
+        self.nav.open()
+        for key in ('red', 'green'):
+            self.nav.open()
+            self.assertEqual(self.nav.dialog[self.nav.choice], 'Keep recording')
+            self.nav.navigate(key)
+            self.assertIn(show, self.nav.recordings)
+        self.nav.open()
+        self.nav.move(-1)
+        self.nav.open()
+        self.assertNotIn(show, self.nav.recordings)
+        self.assertEqual(self.nav.programme, show)
 
     def test_schedule_and_cancel_in_library(self):
         self.open_schedule()
@@ -142,14 +159,13 @@ class PreviewNavigation(unittest.TestCase):
         times = [entry.start for entry in self.nav.recordings]
         self.assertEqual(times, sorted(times, reverse=True))
         self.nav.open()
-        self.assertEqual(self.nav.dialog, ('Cancel recording',))
+        self.assertEqual(self.nav.dialog, ('Cancel recording', 'Keep recording'))
         self.nav.back()
         self.nav.back()
         self.nav.back()
         self.nav.move(1)
         self.nav.open()
         self.assertEqual(self.nav.programme, show)
-        self.nav.open()
         self.nav.open()
         self.nav.move(1)
         self.nav.open()
@@ -332,7 +348,7 @@ class SettingsAccess(unittest.TestCase):
             preview.press('right')
             preview.press('green')
             canvas = preview.canvas
-            for index in range(3):
+            for index in (0, 1, 0):
                 self.assertEqual(len(preview.images), 9)
                 frame, *buttons = canvas.find_withtag('card-frame')
                 self.assertEqual(len(buttons), 3)
@@ -340,6 +356,26 @@ class SettingsAccess(unittest.TestCase):
                                 if active and fill == SELECTED_ACTION)
                 self.assertEqual(canvas.itemcget(buttons[index], 'image'), str(selected))
                 preview.press('right')
+
+    def test_recording_marker_and_dialog_actions(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            canvas = preview.canvas
+            for key in ('green', 'green', 'right', 'green', 'right', 'green'):
+                preview.press(key)
+            self.assertEqual(len(preview.images), 1)
+            self.assertEqual(preview.nav.dialog, ('Record', 'Skip'))
+            preview.press('green')
+            self.assertEqual(len(canvas.find_withtag('recording-marker')), 1)
+            preview.press('green')
+            self.assertEqual(len(preview.images), 1)
+            self.assertEqual(preview.nav.dialog, ('Cancel recording', 'Keep recording'))
+            preview.press('left')
+            preview.press('green')
+            self.assertFalse(canvas.find_withtag('recording-marker'))
 
     def test_visible_card_counts(self):
         from tests.support.terminal.tv_preview import Preview
@@ -372,7 +408,10 @@ class SettingsAccess(unittest.TestCase):
             app.root.update_idletasks()
             self.assertEqual(preview.clock.winfo_width(), preview.clock.winfo_reqwidth())
             self.assertLess(preview.clock.winfo_width(), app.connectivity.winfo_x())
-            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 39)
+            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 26)
+            self.assertEqual([preview.canvas.itemcget(item, 'text')
+                              for item in preview.canvas.find_withtag('guide-heading')],
+                             ['Jour', 'Début', 'Durée', 'Titre'])
             self.assertEqual(preview.canvas.itemcget('guide-thumb', 'capstyle'), 'round')
             preview.press('red')
             self.assertFalse(preview.clock.cget('image'))

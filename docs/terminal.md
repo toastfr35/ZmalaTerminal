@@ -1802,9 +1802,9 @@ and system information pages.
   rows show channel numbers, logos and the current and next programmes.
   Arrows scroll through all 21 stations and wrap at either end. The bar at
   the right marks the visible part of the list. Enter opens a choice of
-  Regarder (watch now), Voir le guide (seven days) or Retour (close).
-  The dialog shows the channel logo and highlights the selected action in
-  dark green. Esc also returns to the same channel row.
+  Regarder (watch now) or Voir le guide (seven days). Each dialog shows
+  the channel logo. Arrows cycle through the main actions, with dark green
+  marking the selection. The red Retour button represents red or Esc only.
   Live channels fill the screen without overlays. Use the arrows to change
   channels or hold Space while pressing them for simulated volume. Enter
   and Esc both return directly to home, including after tuning from the guide.
@@ -1816,8 +1816,11 @@ and system information pages.
   durations. The purple outline tracks the selection independently. Backgrounds
   alternate by start date. Arrows move one row and Page Up/Down jumps one
   day. Enter on the current programme tunes in.
-  On a future programme, Enter opens a recording dialog. Confirm with Enter
-  or dismiss with Retour or Esc. Scheduled programmes can be cancelled from the guide.
+  The schedule shows day, start time, duration and title. A gold VHS
+  cassette marks programmes in the recording list.
+  For future programmes choose Enregistrer or Ne pas enregistrer. Existing
+  bookings offer Annuler l’enregistrement or Maintenir l’enregistrement,
+  defaulting to keep. Red dismisses the dialog without changes.
 * Recordings lists programmes by descending start time with channel logos.
   Dark yellow means scheduled, dark red means recording and dark green means
   completed. Each state also has a text label. Stopping and removing an
