@@ -369,7 +369,9 @@ class SettingsAccess(unittest.TestCase):
             self.assertEqual(len(preview.images), 1)
             self.assertEqual(preview.nav.dialog, ('Record', 'Skip'))
             preview.press('green')
-            self.assertEqual(len(canvas.find_withtag('recording-marker')), 1)
+            marker, = canvas.find_withtag('recording-marker')
+            self.assertEqual(canvas.type(marker), 'image')
+            self.assertLess(canvas.bbox(marker)[2], preview.w*.956)
             preview.press('green')
             self.assertEqual(len(preview.images), 1)
             self.assertEqual(preview.nav.dialog, ('Cancel recording', 'Keep recording'))
@@ -478,6 +480,19 @@ class SettingsAccess(unittest.TestCase):
             for heading in canvas.find_withtag('guide-heading'):
                 self.assertGreaterEqual(canvas.bbox(heading)[1], 72)
                 self.assertLessEqual(canvas.bbox(heading)[3], 116)
+
+    def test_deletion_dialog_names_both_outcomes(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            for key in ('right', 'green', 'right', 'right', 'green', 'right', 'green'):
+                preview.press(key)
+            canvas = preview.canvas
+            labels = [canvas.itemcget(item, 'text') for item in canvas.find_all() if canvas.type(item) == 'text']
+            self.assertEqual(labels[-3:], ['Conserver', 'Supprimer', 'Retour'])
+            self.assertEqual(preview.nav.choice, 0)
 
     def test_recording_colours_remain_visible_on_selection(self):
         from tests.support.terminal.tv_preview import Preview

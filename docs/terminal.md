@@ -1816,7 +1816,7 @@ and system information pages.
   durations. The purple outline tracks the selection independently. Backgrounds
   alternate by start date. Arrows move one row and Page Up/Down jumps one
   day. Enter on the current programme tunes in.
-  The schedule shows day, start time, duration and title. A gold VHS
+  The schedule shows day, start time, duration and title. A miniature VHS
   cassette marks programmes in the recording list.
   For future programmes choose Enregistrer or Ne pas enregistrer. Existing
   bookings offer Annuler l’enregistrement or Maintenir l’enregistrement,

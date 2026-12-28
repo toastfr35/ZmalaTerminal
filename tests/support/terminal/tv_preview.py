@@ -57,6 +57,8 @@ class Preview:
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.linen = Image.open(ASSETS/'linen.png').convert('RGB')
         self.backdrop = None
+        self.cassette = Image.open(ASSETS/'vhs.png').convert('RGBA')
+        self.marker = None
         self.art = dict(zip(MENU, menu_art(), strict=True))
         self.scenes = [landscape(i) for i in range(9)]
         self.images = []
@@ -389,18 +391,11 @@ class Preview:
                                     tags='day-label')
 
     def recording_marker(self, y, pitch):
-        unit = min(self.w*.0026, (pitch-13)/10)
-        x = self.w*.924
-        self.canvas.create_rectangle(x-9*unit, y-5*unit, x+9*unit, y+5*unit,
-                                     fill='#ffcc67', outline='', tags='recording-marker')
-        self.canvas.create_rectangle(x-8*unit, y-4*unit, x+8*unit, y+1.5*unit, fill=NIGHT, outline='')
-        for reel in (x-5*unit, x+5*unit):
-            self.canvas.create_oval(reel-2*unit, y-3.25*unit, reel+2*unit, y+.75*unit,
-                                    fill=FG, outline='')
-            self.canvas.create_oval(reel-unit, y-2.25*unit, reel+unit, y-.25*unit, fill=NIGHT, outline='')
-        self.canvas.create_rectangle(x-2*unit, y-3*unit, x+2*unit, y+.5*unit, fill=FG, outline='')
-        self.canvas.create_polygon(x-7*unit, y+5*unit, x-6*unit, y+2.5*unit,
-                                   x+6*unit, y+2.5*unit, x+7*unit, y+5*unit, fill=NIGHT)
+        height = min(round(pitch-7), round(self.w*.042))
+        if self.marker is None or self.marker.height() != height:
+            size = round(height*1.5), height
+            self.marker = ImageTk.PhotoImage(self.cassette.resize(size, Image.Resampling.LANCZOS))
+        self.canvas.create_image(self.w*.917, y, image=self.marker, tags='recording-marker')
 
     def guide(self):
         columns = (.376, .762)
@@ -494,7 +489,7 @@ class Preview:
     def dialog(self):
         w, h = self.w, self.h
         labels = {'Watch': 'Regarder', 'See guide': 'Voir le guide', 'Skip': 'Ne pas enregistrer',
-                  'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Confirmer', 'Record': 'Enregistrer',
+                  'Stop': 'Arrêter', 'Keep': 'Conserver', 'Confirm': 'Supprimer', 'Record': 'Enregistrer',
                   'Play': 'Lire', 'Delete': 'Supprimer', 'Cancel recording': 'Annuler\nl’enregistrement',
                   'Keep recording': 'Maintenir\nl’enregistrement'}
         show = self.nav.programme

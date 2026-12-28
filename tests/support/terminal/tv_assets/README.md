@@ -1,6 +1,6 @@
 # French TV preview assets
 
-The four home illustrations and linen backdrop were generated with OpenAI ImageGen for this
+The four home illustrations, VHS marker and linen backdrop were generated with OpenAI ImageGen for this
 Windows preview. The French channel logos are unmodified PNGs from
 [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos/tree/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/france).
 Their filenames are unchanged. Logos belong to their respective owners.
