@@ -36,17 +36,61 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.open()
         self.nav.navigate('left')
         self.nav.open()
-        self.assertEqual(self.nav.channel, 2)
+        self.assertEqual(self.nav.page, Page.PROGRAMMES)
         self.nav.open()
-        self.assertEqual(self.nav.page, Page.LIST)
-        self.nav.navigate('right')
-        self.nav.open()
-        self.assertEqual(self.nav.channel, 0)
+        self.assertEqual(self.nav.page, Page.LIVE)
+        self.assertEqual(self.nav.channel, 8)
+        self.nav.back()
+        self.assertEqual(self.nav.page, Page.PROGRAMMES)
         self.nav.back()
         self.assertEqual(self.nav.page, Page.GUIDE)
+        self.assertEqual(self.nav.row, 8)
+
+    def test_schedule_and_cancel_in_library(self):
+        self.nav.toggle_tv()
+        self.nav.move(1)
+        self.nav.open()
+        self.nav.open()
+        self.nav.move(1)
+        show = self.nav.programme
+        self.nav.open()
+        self.assertNotIn(show, self.nav.recordings)
+        self.nav.open()
+        self.assertIn(show, self.nav.recordings)
+        times = [entry.start for entry in self.nav.recordings]
+        self.assertEqual(times, sorted(times, reverse=True))
+        self.nav.open()
+        self.assertEqual(self.nav.dialog, ('Cancel recording',))
+        self.nav.back()
+        self.nav.back()
+        self.nav.back()
+        self.nav.move(1)
+        self.nav.open()
+        self.assertEqual(self.nav.programme, show)
+        self.nav.open()
+        self.nav.open()
+        self.nav.move(1)
+        self.nav.open()
+        self.assertNotIn(show, self.nav.recordings)
+
+    def test_delete_requires_confirmation_and_empty_list_is_safe(self):
+        self.nav.toggle_tv()
+        self.nav.move(2)
+        self.nav.open()
+        self.nav.recordings = self.nav.recordings[-1:]
+        self.nav.open()
+        self.nav.move(1)
+        self.nav.open()
+        self.nav.back()
+        self.assertEqual(len(self.nav.recordings), 1)
+        for key in ('green', 'right', 'green', 'right', 'green', 'right', 'green'):
+            self.nav.navigate(key)
+        self.assertEqual(self.nav.recordings, [])
+        self.assertEqual(self.nav.dialog, ())
 
     def test_volume_captures_arrows_and_back(self):
         self.nav.toggle_tv()
+        self.nav.open()
         self.nav.open()
         self.nav.navigate('middle')
         for direction, limit in [('left', 0), ('right', 100)]:
@@ -55,11 +99,13 @@ class PreviewNavigation(unittest.TestCase):
             self.assertEqual(self.nav.volume, limit)
         self.nav.navigate('red')
         self.assertEqual(self.nav.channel, 0)
-        self.assertEqual(self.nav.page, Page.CHANNELS)
+        self.assertEqual(self.nav.page, Page.LIVE)
 
     def test_paused_recording_survives_call(self):
         self.nav.toggle_tv()
         self.nav.move(2)
+        self.nav.open()
+        self.nav.move(1)
         self.nav.open()
         self.nav.open()
         self.nav.open()
@@ -84,7 +130,7 @@ class SettingsAccess(unittest.TestCase):
             preview.press('right')
             escape = SimpleNamespace(keysym='Escape')
             hold = app.settings_hold
-            for direction, count in [('right', 4), ('left', 3)]:
+            for direction, count in [('right', 5), ('left', 3)]:
                 preview.key(escape)
                 hold.started -= hold.HOLD_SECONDS
                 preview.key(escape)
@@ -101,7 +147,29 @@ class SettingsAccess(unittest.TestCase):
                 preview.press('green')
                 self.assertFalse(app.settings_open)
                 self.assertEqual(preview.nav.selection, 1)
-                self.assertEqual(len(preview.images), count)
+                self.assertEqual(app.model.config['carousel_portraits'], count)
+                self.assertEqual(len(preview.images), 4)
+
+    def test_visible_card_counts(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            def centres():
+                return [preview.canvas.coords(item) for item in preview.canvas.find_all()
+                        if preview.canvas.type(item) == 'image']
+            home = centres()
+            preview.press('left')
+            self.assertEqual(centres(), home)
+            preview.press('right')
+            preview.press('green')
+            self.assertEqual(len(centres()), 7)
+            preview.press('red')
+            preview.press('right')
+            preview.press('green')
+            preview.press('green')
+            self.assertEqual(len(centres()), 5)
 
     def test_call_interrupts_hold(self):
         from types import SimpleNamespace

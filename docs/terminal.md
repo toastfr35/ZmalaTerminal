@@ -1768,29 +1768,31 @@ catalog uses “Melody” for the previously misnamed ringtone. The library is l
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
 
-### Optional TV carousel preview on Windows
+### Optional TV preview on Windows
 
 Run `python -m tests.support.terminal.tv_preview` from the checkout with the Windows
 Terminal dependencies and Pillow. This isolated fixture starts with TV enabled.
-F2 switches between the four-card home carousel and the existing contacts-first
+F2 switches between the four fixed home cards and the existing contacts-first
 experience. The switch is temporary. No production setting or device is changed.
 
 Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
 Hold Esc (red) for seven seconds on home or contacts to open Settings.
-The progress display starts after two seconds. Change the existing portrait
-count and press Enter to save, then Esc and Enter to exit. The selected home
-card stays centred. Three slots show three options and five slots show all
-four options once. The preview keeps changes in memory and omits hardware,
-maintenance, update and system information pages.
+The progress display starts after two seconds. The portrait count controls the
+Family calls carousel. Home always shows four fixed cards with a moving frame.
+The preview keeps changes in memory and omits hardware, maintenance, update
+and system information pages.
 
-Try each path with the same keyboard.
-
-* TV channels opens a moving sample scene. Change channel with the arrows,
-  open the channel list with Enter and adjust simulated volume with Space
-  and the arrows. Space or Esc closes volume.
-* TV guide shows fictional now and next listings. Select a row and press
-  Enter to watch. Esc returns to the guide, then home.
-* Recordings plays sample scenes. Enter pauses or resumes the selected scene.
+* TV channels shows seven cards at a time. Enter watches the selected channel.
+  Use the arrows to change channels during playback or Enter to browse again.
+  Space opens the simulated volume control. Space or Esc closes it.
+* TV guide uses a fixed evening schedule. Move between now/next rows with the
+  arrows. Enter opens five programme cards at a time. Enter on Now tunes in.
+  On a future programme, Enter opens a recording dialog. Confirm with Enter
+  or dismiss with Esc. Scheduled programmes can be cancelled from the guide.
+* Recordings lists scheduled and completed programmes by descending start time.
+  Enter opens the available actions. Play a completed programme and press Enter
+  to pause or resume. Delete and Cancel recording require confirmation.
+  Esc backs out one level.
 * Family calls opens the Terminal contacts. Confirm twice to simulate a call.
   Press I while browsing or watching to simulate an incoming call from Alice.
   Enter answers and Esc declines or ends the call. Check that playback returns

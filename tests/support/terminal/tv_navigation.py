@@ -1,5 +1,6 @@
 """Optional TV navigation for the interactive, offline Terminal fixture."""
 from enum import Enum
+from tests.support.terminal.tv_listings import CHANNELS, Programme, library, schedule
 from zmala_terminal.common.model import State
 
 
@@ -9,16 +10,12 @@ class Page(Enum):
     GUIDE = 'TV guide'
     RECORDINGS = 'Recordings'
     FAMILY = 'Family calls'
-    LIST = 'Choose a channel'
+    PROGRAMMES = 'Programme guide'
+    LIVE = 'Live TV'
     PLAYER = 'Playback'
 
 
 MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY)
-PROGRAMMES = (
-    ('Lakeside', 'The Lake District', 'Evening news'),
-    ('Coast TV', 'Sunset coast', 'The quiz'),
-    ('North Star', 'Northern lights', 'Wild Britain'),
-)
 
 
 class Navigation:
@@ -26,11 +23,21 @@ class Navigation:
         self.model = terminal_model
         self.enabled = False
         self.page = Page.FAMILY
-        self.selection = 0
-        self.channel = self.guide = self.recording = 0
+        self.selection = self.channel = self.row = self.slot = self.recording = 0
         self.volume = 50
         self.adjusting = self.paused = False
-        self.previous = Page.HOME
+        self.previous = Page.CHANNELS
+        self.recordings = library()
+        self.dialog = ()
+        self.choice = 0
+
+    @property
+    def programme(self) -> Programme:
+        if self.page in (Page.PLAYER, Page.RECORDINGS):
+            return self.recordings[self.recording]
+        if self.page == Page.PROGRAMMES:
+            return schedule(self.row)[self.slot]
+        return schedule(self.channel)[0]
 
     def toggle_tv(self) -> None:
         if self.model.state != State.HOME:
@@ -38,6 +45,7 @@ class Navigation:
         self.enabled = not self.enabled
         self.page = Page.HOME if self.enabled else Page.FAMILY
         self.adjusting = False
+        self.dialog = ()
 
     def navigate(self, key: str) -> None:
         if self.adjusting:
@@ -51,47 +59,69 @@ class Navigation:
             self.move(-1 if key == 'left' else 1)
         elif key == 'green':
             self.open()
-        elif key == 'middle' and self.page in (Page.CHANNELS, Page.PLAYER):
+        elif key == 'middle' and self.page in (Page.LIVE, Page.PLAYER):
             self.adjusting = True
 
     def back(self) -> None:
-        if not self.enabled:
-            return
-        if self.page == Page.PLAYER:
-            self.page = Page.RECORDINGS
-        elif self.page == Page.LIST:
-            self.page = Page.CHANNELS
-        elif self.page == Page.CHANNELS:
-            self.page = self.previous
-        else:
-            self.page = Page.HOME
+        if self.dialog:
+            self.dialog = ()
+        elif self.enabled:
+            self.page = {Page.PLAYER: Page.RECORDINGS, Page.LIVE: self.previous,
+                         Page.PROGRAMMES: Page.GUIDE}.get(self.page, Page.HOME)
 
     def move(self, step: int) -> None:
-        count = len(PROGRAMMES)
-        if self.page == Page.HOME:
+        if self.dialog:
+            self.choice = (self.choice + step) % len(self.dialog)
+        elif self.page == Page.HOME:
             self.selection = (self.selection + step) % len(MENU)
-        elif self.page == Page.CHANNELS:
-            self.channel = (self.channel + step) % count
-        elif self.page in (Page.GUIDE, Page.LIST):
-            self.guide = (self.guide + step) % count
-        elif self.page == Page.RECORDINGS:
-            self.recording = (self.recording + step) % count
+        elif self.page in (Page.CHANNELS, Page.GUIDE):
+            self.row = (self.row + step) % len(CHANNELS)
+        elif self.page == Page.PROGRAMMES:
+            self.slot = max(0, min(len(schedule(self.row))-1, self.slot + step))
+        elif self.page == Page.LIVE:
+            self.channel = (self.channel + step) % len(CHANNELS)
+        elif self.page == Page.RECORDINGS and self.recordings:
+            self.recording = (self.recording + step) % len(self.recordings)
 
     def open(self) -> None:
-        if self.page == Page.HOME:
+        if self.dialog:
+            self.manage()
+        elif self.page == Page.HOME:
             self.page = MENU[self.selection]
-            self.guide = self.channel
-            self.previous = Page.HOME
-        elif self.page == Page.CHANNELS:
-            self.guide = self.channel
-            self.page = Page.LIST
-        elif self.page in (Page.GUIDE, Page.LIST):
-            self.channel = self.guide
-            if self.page == Page.GUIDE:
-                self.previous = Page.GUIDE
+            self.row = self.channel
+        elif self.page == Page.GUIDE:
+            self.page = Page.PROGRAMMES
+            self.slot = 0
+        elif self.page == Page.PROGRAMMES and self.slot:
+            self.offer(('Cancel recording',) if self.programme in self.recordings else ('Record',))
+        elif self.page in (Page.CHANNELS, Page.PROGRAMMES):
+            self.previous = self.page
+            self.channel = self.row
+            self.page = Page.LIVE
+        elif self.page == Page.LIVE:
+            self.row = self.channel
             self.page = Page.CHANNELS
-        elif self.page == Page.RECORDINGS:
-            self.page = Page.PLAYER
-            self.paused = False
+        elif self.page == Page.RECORDINGS and self.recordings:
+            self.offer(('Cancel recording',) if self.programme.future else ('Play', 'Delete'))
         elif self.page == Page.PLAYER:
             self.paused = not self.paused
+
+    def offer(self, actions: tuple[str, ...]) -> None:
+        self.dialog = actions
+        self.choice = 0
+
+    def manage(self) -> None:
+        action = self.dialog[self.choice]
+        self.dialog = ()
+        if action == 'Play':
+            self.page = Page.PLAYER
+            self.paused = False
+        elif action == 'Record':
+            self.recordings.append(self.programme)
+            self.recordings.sort(key=lambda item: item.start, reverse=True)
+            self.recording = self.recordings.index(self.programme)
+        elif action in ('Delete', 'Cancel recording'):
+            self.offer(('Keep', 'Confirm'))
+        elif action == 'Confirm':
+            self.recordings.remove(self.programme)
+            self.recording = max(0, min(self.recording, len(self.recordings)-1))
