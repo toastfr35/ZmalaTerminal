@@ -1767,3 +1767,27 @@ selection stops the previous sample. To use a local acceptance library, set
 catalog uses “Melody” for the previously misnamed ringtone. The library is local
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
+
+### Optional TV carousel preview on Windows
+
+Run `python -m tests.support.terminal.tv_preview` from the checkout with the Windows
+Terminal dependencies and Pillow. This isolated fixture starts with TV enabled.
+F2 switches between the four-card home carousel and the existing contacts-first
+experience. The switch is temporary. No production setting or device is changed.
+
+Use left/right to choose, Enter for green, Esc for red and F11 for full screen.
+Try each path with the same keyboard.
+
+* TV channels opens a moving sample scene. Change channel with the arrows,
+  open the channel list with Enter and adjust simulated volume with Space
+  and the arrows. Space or Esc closes volume.
+* TV guide shows fictional now and next listings. Select a row and press
+  Enter to watch. Esc returns to the guide, then home.
+* Recordings plays sample scenes. Enter pauses or resumes the selected scene.
+* Family calls opens the Terminal contacts. Confirm twice to simulate a call.
+  Press I while browsing or watching to simulate an incoming call from Alice.
+  Enter answers and Esc declines or ends the call. Check that playback returns
+  to the same scene and a paused recording stays paused.
+
+The preview substitutes hardware and services. It does not tune broadcasts,
+store recordings, produce TV audio, time-shift live video or place real calls.
