@@ -3,16 +3,24 @@ import time
 import tkinter as tk
 from PIL import ImageTk
 
+from tests.support.terminal.settings_preview import MemoryConfiguration
 from tests.support.terminal.tv_art import landscape, menu_art
 from tests.support.terminal.tv_navigation import MENU, PROGRAMMES, Navigation, Page
 from tests.support.terminal.ui_fixture import terminal_fixture
 from zmala_terminal.common.carousel import carousel_contacts
+from zmala_terminal.common.local_settings import FIELDS, SETTINGS_PAGES, SettingsDraft
 from zmala_terminal.common.model import State
 from zmala_terminal.common.theme import ACCENT, FG, GREEN, MUTED, PANEL, RED
 
 KEYS = {'Left': 'left', 'Right': 'right', 'Return': 'green', 'Escape': 'red',
         'space': 'middle', 'F2': 'toggle', 'i': 'incoming'}
 NIGHT = '#0c1120'
+
+
+def preview_draft() -> SettingsDraft:
+    draft = SettingsDraft(server_active=False)
+    draft.fields_order = tuple(key for key in FIELDS if key not in SETTINGS_PAGES)
+    return draft
 
 
 class Preview:
@@ -30,7 +38,12 @@ class Preview:
                  font=('Segoe UI', 23)).place(relx=.5, rely=.5, anchor='center')
         self.last_frame = time.monotonic()
         self.banner_until = 0
+        app.configuration = MemoryConfiguration(app.model.config, app.test_directory/'ringtones')
+        app.new_settings_draft = preview_draft
         self.app.action = self.simulate
+        self.escape_down = False
+        app.root.bind('<KeyRelease-Escape>', self.release_escape)
+        app.root.bind('<FocusOut>', self.focus_lost)
         app.root.protocol('WM_DELETE_WINDOW', app.root.quit)
         app.root.bind('<KeyPress>', self.key)
         app.root.bind('<Configure>', self.resize)
@@ -38,11 +51,41 @@ class Preview:
         self.tick()
 
     def key(self, event):
+        if event.keysym == 'Escape':
+            if self.escape_down:
+                return
+            self.escape_down = True
+            if (self.nav.page in (Page.HOME, Page.FAMILY) and
+                    self.app.model.state == State.HOME and not self.app.settings_open):
+                self.app.settings_hold.start(time.monotonic())
+                return
         if event.keysym == 'F11':
             root = self.app.root
             root.attributes('-fullscreen', not root.attributes('-fullscreen'))
         elif event.keysym in KEYS:
             self.press(KEYS[event.keysym])
+
+    def release_escape(self, event):
+        self.escape_down = False
+        hold = self.app.settings_hold
+        if hold.started is None:
+            return
+        now = time.monotonic()
+        if now - hold.started >= hold.HOLD_SECONDS:
+            self.app.tick_settings_access(now)
+            return
+        short = now - hold.started < hold.PROGRESS_AFTER_SECONDS
+        self.app.cancel_settings_hold()
+        if short:
+            self.press('red')
+        else:
+            self.draw()
+
+    def focus_lost(self, event):
+        self.escape_down = False
+        if self.app.settings_hold.started is not None:
+            self.app.cancel_settings_hold()
+            self.draw()
 
     def resize(self, event):
         if event.widget == self.app.root and self.canvas.winfo_ismapped():
@@ -56,7 +99,11 @@ class Preview:
 
     def press(self, key: str) -> None:
         model = self.app.model
-        if key == 'toggle':
+        self.app.cancel_settings_hold()
+        if self.app.settings_open and key != 'incoming':
+            if key in ('left', 'right', 'green', 'red'):
+                self.app.press(key)
+        elif key == 'toggle':
             self.nav.toggle_tv()
         elif key == 'incoming':
             if model.incoming('alice', 'family.test'):
@@ -72,8 +119,9 @@ class Preview:
     def draw(self) -> None:
         root = self.app.root
         mode = 'on' if self.nav.enabled else 'off'
-        root.title(f'Zmala Terminal   ·   TV preview {mode}   ·   ← →   Enter   Esc   Space = volume   I = call   F2 = toggle TV   F11 = full screen')
-        if self.app.model.state != State.HOME or self.nav.page == Page.FAMILY:
+        root.title(f'Zmala Terminal   ·   TV preview {mode}   ·   ← →   Enter   Esc   Hold Esc = settings   I = call   F2 = toggle TV   F11 = full screen')
+        if (self.app.settings_open or self.app.settings_hold.capturing or
+                self.app.model.state != State.HOME or self.nav.page == Page.FAMILY):
             self.canvas.place_forget()
             self.app.render()
             return
@@ -103,22 +151,30 @@ class Preview:
     def home(self):
         w, h, s = self.w, self.h, self.scale
         self.label((w/2, h*.15), 'Zmala', (52, FG))
-        for offset, item in enumerate(carousel_contacts(MENU, self.nav.selection)):
-            x, y = w*(.18+.32*offset), h*.45
-            active = offset == 1
-            width = (428 if active else 292)*s
+        slots = SettingsDraft.value(self.app.model.config, 'carousel_portraits')
+        cards = carousel_contacts(MENU, self.nav.selection, slots)
+        centres = (.18, .50, .82) if slots == 3 else (.08, .205, .50, .735, .91)
+        widths = (428, 292) if slots == 3 else (300, 188)
+        for offset, item in enumerate(cards):
+            if item is None:
+                continue
+            distance = offset - slots//2
+            x, y = w*centres[offset], h*.45
+            active = distance == 0
+            width = (widths[0] if active else widths[1])*s
             height = width*.61
             if active:
                 self.canvas.create_rectangle(x-width/2-9, y-height/2-9, x+width/2+9, y+height/2+9,
                                              outline=ACCENT, width=5*s)
             self.picture((x, y), self.art[item], (width, height))
-            self.label((x, h*.72), item.value, (42, FG) if active else (30, MUTED))
+            self.label((x, y + widths[0]*s*.305 + 59*s), item.value, (38, FG) if active else (26, MUTED))
         for i in range(len(MENU)):
             x, y = w/2+(i-1.5)*26*s, h*.82
             self.canvas.create_oval(x-6*s, y-6*s, x+6*s, y+6*s, outline='',
                                     fill=ACCENT if i == self.nav.selection else '#51617b')
-        self.label((w*.41, h*.92), '‹   ›   Choose', (26, FG))
-        self.label((w*.60, h*.92), 'Enter   Open', (26, GREEN))
+        self.label((w*.24, h*.92), '‹   ›   Choose', (26, FG))
+        self.label((w*.46, h*.92), 'Enter   Open', (26, GREEN))
+        self.label((w*.74, h*.92), 'Hold Esc   Settings', (26, RED))
 
     def listings(self):
         w, h = self.w, self.h
@@ -187,6 +243,8 @@ class Preview:
     def tick(self):
         now = time.monotonic()
         self.app.server_seen = now
+        self.app.drain_messages()
+        self.app.tick_settings_access(now)
         if self.app.carousel_motion:
             if self.app.carousel_motion.progress(now) >= 1:
                 self.app.carousel_motion = None

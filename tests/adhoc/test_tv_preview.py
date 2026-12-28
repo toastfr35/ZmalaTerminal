@@ -1,4 +1,5 @@
 """Navigation checks for the non-shipping TV preview."""
+import sys
 import unittest
 
 from tests.support.terminal.tv_navigation import MENU, Navigation, Page
@@ -69,3 +70,49 @@ class PreviewNavigation(unittest.TestCase):
         self.assertEqual(self.nav.page, Page.PLAYER)
         self.nav.back()
         self.assertEqual(self.nav.page, Page.RECORDINGS)
+
+
+@unittest.skipUnless(sys.platform == 'win32', 'Windows Tk preview')
+class SettingsAccess(unittest.TestCase):
+    def test_hold_edit_and_return(self):
+        from types import SimpleNamespace
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import pump, terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            preview.press('right')
+            escape = SimpleNamespace(keysym='Escape')
+            hold = app.settings_hold
+            for direction, count in [('right', 4), ('left', 3)]:
+                preview.key(escape)
+                hold.started -= hold.HOLD_SECONDS
+                preview.key(escape)
+                preview.release_escape(escape)
+                self.assertTrue(app.settings_open)
+                draft = app.settings_draft
+                for _ in range(draft.fields_order.index('carousel_portraits')):
+                    preview.press('right')
+                preview.press('green')
+                preview.press(direction)
+                preview.press('green')
+                pump(app, lambda: not draft.busy)
+                preview.press('red')
+                preview.press('green')
+                self.assertFalse(app.settings_open)
+                self.assertEqual(preview.nav.selection, 1)
+                self.assertEqual(len(preview.images), count)
+
+    def test_call_interrupts_hold(self):
+        from types import SimpleNamespace
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            escape = SimpleNamespace(keysym='Escape')
+            preview.key(escape)
+            preview.press('incoming')
+            preview.release_escape(escape)
+            self.assertIsNone(app.settings_hold.started)
+            self.assertEqual(app.model.state, State.RINGING)
