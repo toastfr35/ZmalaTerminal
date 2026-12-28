@@ -1,5 +1,6 @@
 """Run with python -m tests.support.terminal.tv_preview from the repository root."""
 import argparse
+from itertools import groupby
 from contextlib import nullcontext
 from datetime import datetime
 import sys
@@ -256,7 +257,7 @@ class Preview:
         self.app.draw_connectivity(True)
         self.app.top.lift()
         mark = self.station_marks[self.nav.row] if self.nav.page == Page.PROGRAMMES else ''
-        self.clock.configure(image=mark, compound='left', padx=6)
+        self.clock.configure(image=mark, compound='left', padx=24 if mark else 6)
         self.clock.place(x=0, y=0, width=self.app.status_width+120, height=60)
         self.clock.lift()
         if self.nav.page == Page.HOME:
@@ -358,20 +359,30 @@ class Preview:
         self.label((w*.5, h*.925), following, (26, MUTED))
 
     def programmes(self):
-        shows = schedule(self.nav.row)
-        columns = (.13, .31, .44, .57, .79)
-        headings = ('Jour', 'Début', 'Fin', 'Durée', 'Titre')
-        self.guide_headings(columns, headings)
-        for index, y, pitch in self.guide_rows(len(shows), self.nav.slot):
-            show = shows[index]
-            alternate = (show.start.date()-shows[0].start.date()).days % 2
-            self.guide_band((y, pitch), (.24, .375, .505, .635),
-                            ('#25394a' if alternate else PANEL, index == self.nav.slot))
-            values = (french_day(show.start), f'{show.start:%H:%M}', f'{show.end:%H:%M}',
-                      f'{show.minutes} min', show.title)
-            self.guide_cells((y, pitch), columns, values)
-            if show in self.nav.recordings:
-                self.canvas.create_oval(self.w*.93-6, y-6, self.w*.93+6, y+6, fill=RED, outline='')
+        shows = schedule(self.nav.row, self.nav.moment)
+        columns = (.115, .269, .386, .54, .807)
+        self.guide_headings(columns, ('Jour', 'Début', 'Fin', 'Durée', 'Titre'))
+        rows = self.guide_rows(len(shows), self.nav.slot)
+        for day, group in groupby(rows, key=lambda row: shows[row[0]].start.date()):
+            visible = list(group)
+            colour = '#25394a' if (day-shows[0].start.date()).days % 2 else PANEL
+            for index, y, pitch in visible:
+                show = shows[index]
+                current = show.on_air(self.nav.moment)
+                fill = '#16483f' if current else colour
+                self.guide_band((y, pitch), (.327, .445, .635), (fill, index == self.nav.slot))
+                values = (f'{show.start:%H:%M}', f'{show.end:%H:%M}',
+                          show.duration_label(self.nav.moment), show.title)
+                self.guide_cells((y, pitch), columns[1:], values)
+                if show in self.nav.recordings:
+                    self.canvas.create_oval(self.w*.93-6, y-6, self.w*.93+6, y+6, fill=RED, outline='')
+            top = visible[0][1]-pitch/2+2
+            bottom = visible[-1][1]+pitch/2-2
+            self.canvas.create_rectangle(.021*self.w, top, .209*self.w, bottom,
+                                         fill=colour, outline='', tags='day-cell')
+            self.canvas.create_text(columns[0]*self.w, (top+bottom)/2, text=french_day(day),
+                                    fill=FG, font=('Segoe UI', -min(25, round(self.w*.022)), 'bold'),
+                                    tags='day-label')
 
     def guide(self):
         columns = (.335, .747)
@@ -379,7 +390,8 @@ class Preview:
         for index, y, pitch in self.guide_rows(len(CHANNELS), self.nav.row):
             self.guide_band((y, pitch), (.137, .54), (PANEL, index == self.nav.row))
             self.logo(index, (.077*self.w, y), (.091*self.w, pitch-12))
-            self.guide_cells((y, pitch), columns, CHANNELS[index][1:])
+            current, following = schedule(index, self.nav.moment)[:2]
+            self.guide_cells((y, pitch), columns, (current.title, following.title))
 
     def guide_headings(self, columns, titles):
         for x, title in zip(columns, titles, strict=True):
@@ -399,8 +411,11 @@ class Preview:
     def guide_band(self, geometry, dividers, style):
         y, pitch = geometry
         colour, active = style
-        self.canvas.create_rectangle(.021*self.w, y-pitch/2+2, .956*self.w, y+pitch/2-2,
-                                     fill='#39355d' if active else colour, outline=ACCENT if active else '',
+        left = .211 if self.nav.page == Page.PROGRAMMES else .021
+        if active and self.nav.page == Page.GUIDE:
+            colour = '#39355d'
+        self.canvas.create_rectangle(left*self.w, y-pitch/2+2, .956*self.w, y+pitch/2-2,
+                                     fill=colour, outline=ACCENT if active else '',
                                      width=3, tags='guide-row')
         for x in dividers:
             self.canvas.create_line(x*self.w, y-pitch/2+4, x*self.w, y+pitch/2-4, fill=NIGHT,
@@ -443,9 +458,9 @@ class Preview:
             show = rows[i]
             y = self.h*(.337+(i-start)*.109)
             status, colour = ('Enregistré', '#113f32')
-            if show.future:
+            if show.start > self.nav.moment:
                 status, colour = 'Programmé', '#594610'
-            elif show.recording:
+            elif show.on_air(self.nav.moment):
                 status, colour = 'En cours', '#621f2c'
             self.canvas.create_rectangle(.025*self.w, y-.047*self.h, .955*self.w, y+.047*self.h,
                                          fill=colour, outline=ACCENT if selected == i else '',
@@ -467,8 +482,8 @@ class Preview:
         show = self.nav.programme
         prompt = 'Programmer cet enregistrement ?' if self.nav.dialog == ('Record',) else 'Gérer l’enregistrement'
         if 'Confirm' in self.nav.dialog:
-            prompt = 'Annuler cet enregistrement ?' if show.future else 'Supprimer cet enregistrement ?'
-            if show.recording:
+            prompt = 'Annuler cet enregistrement ?' if show.start > self.nav.moment else 'Supprimer cet enregistrement ?'
+            if show.on_air(self.nav.moment):
                 prompt = 'Arrêter et supprimer cet enregistrement ?'
         self.canvas.create_rectangle(0, 72, w, h, fill='black', stipple='gray75')
         self.canvas.create_rectangle(w*.16, h*.17, w*.84, h*.83, fill=NIGHT, outline=ACCENT, width=3)
@@ -521,10 +536,14 @@ class Preview:
         now = time.monotonic()
         self.poll_power()
         self.app.server_seen = now
-        stamp = french_date(datetime.now())
+        moment = datetime.now()
+        stamp = french_date(moment)
         if stamp != self.clock_text:
             self.clock_text = stamp
             self.clock.configure(text=stamp, anchor='w')
+            self.nav.update_clock(moment)
+            if self.nav.page in (Page.GUIDE, Page.PROGRAMMES, Page.CHANNELS, Page.RECORDINGS):
+                self.draw()
         self.app.drain_messages()
         self.app.tick_settings_access(now)
         if self.app.carousel_motion:

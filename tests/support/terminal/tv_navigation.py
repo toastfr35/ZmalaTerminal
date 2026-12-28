@@ -1,7 +1,7 @@
 """Optional TV navigation for the interactive, offline Terminal fixture."""
 from enum import Enum
-from datetime import timedelta
-from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, Programme, library, schedule
+from datetime import datetime, timedelta
+from tests.support.terminal.tv_listings import CHANNELS, GRID_COLUMNS, START, Programme, library, schedule
 from zmala_terminal.common.model import State
 
 
@@ -23,6 +23,7 @@ MENU = (Page.CHANNELS, Page.GUIDE, Page.RECORDINGS, Page.FAMILY, Page.POWER)
 class Navigation:
     def __init__(self, terminal_model):
         self.model = terminal_model
+        self.moment = START
         self.enabled = False
         self.page = Page.FAMILY
         self.selection = self.channel = self.row = self.slot = self.recording = 0
@@ -37,8 +38,22 @@ class Navigation:
         if self.page in (Page.PLAYER, Page.RECORDINGS):
             return self.recordings[self.recording]
         if self.page == Page.PROGRAMMES:
-            return schedule(self.row)[self.slot]
-        return schedule(self.channel)[0]
+            return schedule(self.row, self.moment)[self.slot]
+        return schedule(self.channel, self.moment)[0]
+
+    def update_clock(self, moment: datetime) -> None:
+        previous = self.moment
+        self.moment = moment
+        if self.page == Page.PROGRAMMES:
+            selected = schedule(self.row, previous)[self.slot]
+            shows = schedule(self.row, moment)
+            self.slot = next((i for i, show in enumerate(shows) if show.start == selected.start), 0)
+            if not self.slot:
+                self.dialog = ()
+        elif self.page == Page.RECORDINGS and self.dialog:
+            show = self.programme
+            if show.on_air(previous) != show.on_air(moment) or previous < show.start <= moment:
+                self.dialog = ()
 
     def wake(self) -> None:
         self.page = Page.HOME
@@ -87,14 +102,14 @@ class Navigation:
         elif self.page in (Page.CHANNELS, Page.GUIDE):
             self.row = (self.row + step) % len(CHANNELS)
         elif self.page == Page.PROGRAMMES:
-            self.slot = max(0, min(len(schedule(self.row))-1, self.slot + step))
+            self.slot = max(0, min(len(schedule(self.row, self.moment))-1, self.slot + step))
         elif self.page == Page.LIVE:
             self.channel = (self.channel + step) % len(CHANNELS)
         elif self.page == Page.RECORDINGS and self.recordings:
             self.recording = (self.recording + step) % len(self.recordings)
 
     def jump_day(self, direction: int) -> None:
-        shows = schedule(self.row)
+        shows = schedule(self.row, self.moment)
         target = shows[self.slot].start + timedelta(days=direction)
         self.slot = next((i for i, show in enumerate(shows) if show.end > target), len(shows)-1)
 
@@ -115,9 +130,9 @@ class Navigation:
         elif self.page == Page.LIVE:
             self.page = Page.HOME
         elif self.page == Page.RECORDINGS and self.recordings:
-            if self.programme.recording:
+            if self.programme.on_air(self.moment):
                 self.offer(('Stop',))
-            elif self.programme.future:
+            elif self.programme.start > self.moment:
                 self.offer(('Cancel recording',))
             else:
                 self.offer(('Play', 'Delete'))

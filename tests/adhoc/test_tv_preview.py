@@ -48,6 +48,32 @@ class PreviewNavigation(unittest.TestCase):
                     f'{NOW:%H:%M} - 30 minutes : {current}',
                     f'{schedule(index)[1].start:%H:%M} - 30 minutes : {following}'))
 
+    def test_remaining_minutes_round_up_and_advance_at_the_end(self):
+        current, following = schedule(0)[:2]
+        moment = current.end-timedelta(seconds=61)
+        self.assertEqual(current.duration_label(moment), 'Reste 2 min')
+        self.assertEqual(following.duration_label(moment), '30 min')
+        self.assertEqual(current.duration_label(current.end-timedelta(seconds=1)), 'Reste 1 min')
+        self.assertEqual(schedule(0, current.end)[0], following)
+        self.assertEqual(following.duration_label(current.end), 'Reste 30 min')
+
+    def test_rollover_keeps_the_selected_programme_and_expires_booking_dialog(self):
+        self.nav.toggle_tv()
+        self.nav.move(1)
+        self.nav.open()
+        self.nav.open()
+        self.nav.move(2)
+        selected = self.nav.programme
+        self.nav.open()
+        self.nav.update_clock(NOW+timedelta(minutes=30))
+        self.assertEqual(self.nav.slot, 1)
+        self.assertEqual(self.nav.programme, selected)
+        self.nav.update_clock(selected.start)
+        self.assertEqual(self.nav.dialog, ())
+        self.assertEqual(self.nav.slot, 0)
+        self.nav.open()
+        self.assertEqual(self.nav.page, Page.LIVE)
+
     def test_seven_days_are_contiguous_on_every_channel(self):
         for channel in range(len(CHANNELS)):
             shows = schedule(channel)
@@ -168,7 +194,7 @@ class PreviewNavigation(unittest.TestCase):
         self.nav.open()
         self.nav.move(1)
         show = self.nav.programme
-        self.assertTrue(show.recording)
+        self.assertTrue(show.on_air(self.nav.moment))
         self.nav.open()
         self.assertEqual(self.nav.dialog, ('Stop',))
         self.nav.open()
@@ -262,7 +288,7 @@ class SettingsAccess(unittest.TestCase):
             preview.press('green')
             self.assertEqual(len(preview.canvas.find_withtag('guide-row')), 13)
             self.assertTrue(preview.clock.cget('image'))
-            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 52)
+            self.assertEqual(len(preview.canvas.find_withtag('guide-divider')), 39)
             self.assertEqual(preview.canvas.itemcget('guide-thumb', 'capstyle'), 'round')
             preview.press('red')
             self.assertFalse(preview.clock.cget('image'))
@@ -321,6 +347,30 @@ class SettingsAccess(unittest.TestCase):
                     self.assertLess(right, .815*preview.w)
                 self.assertEqual(len({canvas.itemcget(row, 'fill') for row in rows}), 3)
                 preview.press('right')
+
+    def test_visible_days_are_merged_and_centred_when_scrolling(self):
+        from tests.support.terminal.tv_preview import Preview
+        from tests.support.terminal.ui_fixture import terminal_fixture
+        with terminal_fixture() as (app, _):
+            preview = Preview(app)
+            for key in ('right', 'green', 'green'):
+                preview.press(key)
+            canvas = preview.canvas
+            self.assertGreaterEqual(int(preview.clock.cget('padx')), 24)
+            preview.press('right')
+            first, second = canvas.find_withtag('guide-row')[:2]
+            self.assertEqual(canvas.itemcget(first, 'fill'), '#16483f')
+            self.assertNotEqual(canvas.itemcget(second, 'outline'), '')
+            for slot in (0, 9, 21, 50):
+                preview.nav.slot = slot
+                preview.draw()
+                labels = canvas.find_withtag('day-label')
+                cells = canvas.find_withtag('day-cell')
+                self.assertEqual(len(labels), len({canvas.itemcget(i, 'text') for i in labels}))
+                self.assertGreater(len(labels), 0)
+                for label, cell in zip(labels, cells, strict=True):
+                    _, top, _, bottom = canvas.coords(cell)
+                    self.assertAlmostEqual(canvas.coords(label)[1], (top+bottom)/2)
 
     def test_french_header_and_logos(self):
         from tests.support.terminal.tv_preview import Preview

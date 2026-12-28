@@ -1,6 +1,7 @@
 """French TNT sample listings anchored to the start of the preview."""
 from dataclasses import dataclass
 from functools import lru_cache
+from math import ceil
 from datetime import datetime, timedelta
 
 START = datetime.now()
@@ -61,35 +62,49 @@ class Programme:
     def station(self) -> str:
         return CHANNELS[self.channel][0]
 
-    @property
-    def recording(self) -> bool:
-        return self.start <= START < self.end
+    def on_air(self, moment: datetime) -> bool:
+        return self.start <= moment < self.end
 
-    @property
-    def future(self) -> bool:
-        return self.start > NOW
+    def duration_label(self, moment: datetime) -> str:
+        if self.on_air(moment):
+            remaining = ceil((self.end-moment).total_seconds()/60)
+            return f'Reste {remaining} min'
+        return f'{self.minutes} min'
 
 
-@lru_cache(maxsize=len(CHANNELS))
-def schedule(channel: int) -> tuple[Programme, ...]:
+DURATIONS = (30, 30, 60, 90, 30)
+CYCLE = timedelta(minutes=sum(DURATIONS))
+
+
+def schedule(channel: int, moment: datetime = START) -> tuple[Programme, ...]:
+    cycle, elapsed = divmod(moment-NOW, CYCLE)
+    offset = cycle*len(DURATIONS)
+    for minutes in DURATIONS:
+        if elapsed < timedelta(minutes=minutes):
+            break
+        elapsed -= timedelta(minutes=minutes)
+        offset += 1
+    return week(channel, moment-elapsed, offset)
+
+
+@lru_cache(maxsize=2*len(CHANNELS))
+def week(channel: int, start: datetime, offset: int) -> tuple[Programme, ...]:
     shows = []
-    start = NOW
-    stop = NOW + timedelta(days=7)
-    durations = (30, 30, 60, 90, 30)
+    stop = start + timedelta(days=7)
     titles = (*CHANNELS[channel][1:], *LATER[channel % len(LATER):], *LATER[:channel % len(LATER)])
     while start < stop:
-        i = len(shows)
-        show = Programme(channel, start, titles[i % len(titles)], durations[i % len(durations)])
+        i = offset + len(shows)
+        show = Programme(channel, start, titles[i % len(titles)], DURATIONS[i % len(DURATIONS)])
         shows.append(show)
         start = show.end
     return tuple(shows)
 
 
-def now_and_next(channel: int) -> tuple[str, str]:
+def now_and_next(channel: int, moment: datetime = START) -> tuple[str, str]:
     def line(show: Programme) -> str:
         return f'{show.start:%H:%M} - {show.minutes} minutes : {show.title}'
 
-    current, following = schedule(channel)[:2]
+    current, following = schedule(channel, moment)[:2]
     return line(current), line(following)
 
 
