@@ -42,6 +42,10 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         self.restore_enrollment(bootstrap, unconfigured)
         self.build_ui()
         self.bind_inputs()
+        self.television = None
+        if Path('/usr/lib/zmala/role').is_file() or Path('/dev/dvb').exists():
+            from zmala_terminal.common.ui.television import TelevisionView
+            self.television = TelevisionView(self)
         self.start_services()
 
     def create_window(self, fullscreen):
@@ -185,6 +189,10 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         if self.closed:
             return
         self.closed = True
+        if getattr(self, 'television', None):
+            self.television.tv.stop()
+            if self.television.power:
+                self.television.power.__exit__(None,None,None)
         self.portrait_animation.close()
         if getattr(self, 'action_sounds', None):
             self.action_sounds.close()

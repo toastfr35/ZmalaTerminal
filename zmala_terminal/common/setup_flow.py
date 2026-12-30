@@ -95,6 +95,9 @@ class ProvisioningFlow:
         self.stop_scanner()
         wifi = (self.enrollment.value or {}).get('wifi', {})
         self.enrollment.reset(wifi, language=self.language, reset_server=STOP_HELPER.is_file())
+        if getattr(self,'television',None):
+            self.television.tv.reset()
+            self.television.go('home')
         self.remote_test.reset()
         self.tv_setup_checked = False
         self.tv_check_restore = False

@@ -9,6 +9,16 @@ links:
 normative: true
 ref: ''
 references:
+- path: zmala_terminal/common/television.py
+  type: file
+- path: zmala_terminal/common/ui/television.py
+  type: file
+- path: zmala_terminal/linux/tv_media.py
+  type: file
+- path: zmala_terminal/linux/tv_power.py
+  type: file
+- path: zmala_terminal/linux/broadcast.py
+  type: file
 - path: build_tools/linux/49-zmalacall-power.rules
   type: file
 - path: tests/terminal/LLT/test_local_settings.py
@@ -32,6 +42,12 @@ references:
 reviewed: null
 scope: Core
 text: |
+  A combined terminal with a detected Hauppauge tuner shall enable TV during
+  first setup. Support a local and remote viewing switch and channel scan,
+  administrator channel selection, timed recording and remote cancellation
+  and deletion. Reserve 512 MiB of data storage. Scheduled captures take
+  priority over live viewing. Release playback for incoming calls and return
+  to the channel when idle. Use English and French labels according to locale.
   Settings shall present setting and action pages in one wrapping carousel with
   five visible icon cards. The selected card shall be centred, and each setting's
   current value shall appear below its icon. Left/right shall select a card;
@@ -64,6 +80,8 @@ text: |
   the main carousel. Accept shall save through the authenticated settings
   endpoint. Cancel shall discard the draft.
 verification: |
+  Exercise local and server controls, library persistence, conflicts, interrupted
+  calls and recovery. Check actual DVB tuning, guide and HDMI playback on a Pi.
   Navigate every setting and both carousel wrap boundaries. Verify five visible
   icon cards with saved values, green acknowledgement, red cancellation and the
   selected card on return. Exercise both exit answers and ignored arrows. Render

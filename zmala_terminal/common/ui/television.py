@@ -1,0 +1,496 @@
+"""Remote-driven television views on the Terminal's existing Tk display."""
+
+from datetime import datetime
+from pathlib import Path
+import time
+import tkinter as tk
+from PIL import Image, ImageOps, ImageDraw, ImageTk
+
+from zmala_terminal.common.model import State
+from zmala_terminal.common.television import Television
+from zmala_terminal.common.theme import ACCENT, FG, MUTED
+
+NIGHT = "#0c1120"
+MENU = ("channels", "recordings", "family", "power")
+ART = Path(__file__).resolve().parents[1] / "assets" / "television"
+TEXT = {
+    "channels": ("TV channels", "Chaînes TV"),
+    "recordings": ("Recordings", "Enregistrements"),
+    "family": ("Family calls", "Appels famille"),
+    "power": ("Power off", "Éteindre la TV"),
+    "watch": ("Watch", "Regarder"),
+    "guide": ("See guide", "Voir le guide"),
+    "book": ("Record", "Enregistrer"),
+    "leave": ("Do not record", "Ne pas enregistrer"),
+    "cancel": ("Cancel recording", "Annuler l’enregistrement"),
+    "keep": ("Keep", "Conserver"),
+    "planned": ("Leave as planned", "Maintenir la programmation"),
+    "delete": ("Delete", "Supprimer"),
+    "play": ("Play", "Lire"),
+    "back": ("Back", "Retour"),
+    "now": ("Now", "En ce moment"),
+    "next": ("Next", "Ensuite"),
+    "day": ("Day", "Jour"),
+    "start": ("Start", "Début"),
+    "duration": ("Duration", "Durée"),
+    "title": ("Title", "Titre"),
+    "empty": ("No listings available", "Aucun programme disponible"),
+    "scheduled": ("Scheduled", "Programmé"),
+    "recording": ("Recording", "En cours"),
+    "recorded": ("Recorded", "Enregistré"),
+    "failed": ("Failed", "Échec"),
+    "scan_tv": ("Scan channels", "Rechercher les chaînes"),
+    "view_tv": ("TV viewing", "Télévision"),
+    "Scanning": ("Scanning…", "Recherche…"),
+    "Scan queued": ("Scan queued", "En attente"),
+    "No channels found": ("No channels found", "Aucune chaîne trouvée"),
+    "Recording conflict": ("Recording conflict", "Conflit d’enregistrement"),
+    "Playback ended": ("Playback ended", "Lecture terminée"),
+    "Recording interrupted": ("Recording interrupted", "Enregistrement interrompu"),
+}
+
+
+def phrase(language, key):
+    if language == "fr" and key.startswith("Scanning "):
+        return key.replace("Scanning ", "Recherche ")
+    if language == "fr" and key.endswith(" channels"):
+        return key.split()[0] + " chaînes"
+    return TEXT.get(key, (key, key))[language == "fr"]
+
+
+def stamp(seconds):
+    return datetime.fromtimestamp(seconds).strftime("%H:%M")
+
+
+# @llr LLR-TERM-CONFIG-019
+class TelevisionView:
+    def __init__(self, app):
+        self.app = app
+        self.tuner_present = Path("/dev/dvb/adapter0/frontend0").exists()
+        self.tv = Television(app.enrollment.path.parent / "television")
+        self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
+        self.clock = tk.Label(app.top, fg=FG, bg="black", font=("DejaVu Sans", -20, "bold"))
+        self.page = "home"
+        self.index = self.channel = self.choice = self.card = 0
+        self.dialog = ()
+        self.signature = None
+        self.images = []
+        self.frames = {}
+        self.art = {}
+        self.backdrop = None
+        self.wake_after = self.due = 0
+        self.power = None
+
+    def text(self, key):
+        return phrase(self.app.language, key)
+
+    def day(self, seconds):
+        date = datetime.fromtimestamp(seconds)
+        if self.app.language != "fr":
+            return date.strftime("%A %d %B")
+        days = "lundi mardi mercredi jeudi vendredi samedi dimanche".split()
+        months = (
+            "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
+        )
+        return f"{days[date.weekday()]} {date.day} {months[date.month - 1]}"
+
+    def rows(self):
+        if self.page == "home":
+            return MENU
+        if self.page == "channels":
+            return self.tv.visible
+        if self.page == "recordings":
+            return self.tv.recordings
+        if self.page == "guide":
+            return self.shows(self.channel)
+        return []
+
+    def shows(self, sid):
+        now = time.time()
+        return sorted(
+            show
+            for show in self.tv.guide.get(sid, {}).values()
+            if show[1] > now and show[0] < now + 7 * 86400
+        )
+
+    def go(self, page, index=0):
+        self.page, self.index = page, index
+        self.dialog = ()
+        self.signature = None
+
+    def back(self):
+        if self.dialog:
+            self.dialog = ()
+        elif self.page == "guide":
+            self.go(
+                "channels", next((i for i, c in enumerate(self.tv.visible) if c["id"] == self.channel), 0)
+            )
+        else:
+            self.tv.wanted = None
+            self.go("home", self.card)
+
+    def press(self, button):
+        if not self.tv.enabled or self.app.model.state != State.HOME:
+            return False
+        if self.page == "family" and button != "red":
+            return False
+        self.tv.error = ""
+        if self.page == "power":
+            if time.monotonic() >= self.wake_after:
+                self.send_power("wake")
+                self.card = 0
+                self.go("home")
+        elif button == "red":
+            self.back()
+        elif button in ("left", "right"):
+            step = 1 if button == "right" else -1
+            if self.dialog:
+                self.choice = (self.choice + step) % len(self.dialog)
+            elif self.rows():
+                self.index = (self.index + step) % len(self.rows())
+        elif button == "green":
+            try:
+                self.select()
+            except (ValueError, StopIteration, OSError) as error:
+                self.tv.error = str(error) or "empty"
+                self.dialog = ()
+        self.tick(force=True)
+        return True
+
+    def send_power(self, action):
+        from zmala_terminal.linux.tv_power import hdmi_commands
+
+        if self.power is None:
+            self.power = hdmi_commands()
+            self.send = self.power.__enter__()
+        self.send(action)
+
+    def select(self):
+        if self.dialog:
+            action = self.dialog[self.choice]
+            self.dialog = ()
+            if action == "watch":
+                if not any(c["id"] == self.channel for c in self.tv.visible):
+                    self.go("channels")
+                    return
+                if self.tv.active or self.tv.task == "scan":
+                    self.tv.error = "recording" if self.tv.active else "Scanning"
+                    return
+                self.tv.wanted = ("watch", self.tv.station(self.channel))
+                self.go("live")
+            elif action == "guide":
+                self.go("guide")
+            elif action == "book":
+                self.tv.schedule(self.channel, *self.programme)
+            elif action in ("delete", "cancel"):
+                self.tv.remove(self.item, action == "cancel")
+            elif action == "play":
+                self.tv.wanted = ("play", str(self.tv.file(self.item)))
+                self.go("live")
+            return
+        if self.page == "live":
+            self.back()
+            return
+        rows = self.rows()
+        if not rows:
+            return
+        value = rows[min(self.index, len(rows) - 1)]
+        self.choice = 0
+        if self.page == "home":
+            self.card = self.index
+            self.go(value)
+            if value == "power":
+                self.wake_after = time.monotonic() + 2
+                self.send_power("standby")
+        elif self.page == "channels":
+            self.channel = value["id"]
+            self.heading = value["name"]
+            self.dialog = ("watch", "guide")
+        elif self.page == "guide":
+            self.programme = value
+            self.heading = (
+                self.tv.station(self.channel)["name"] + "   ·   " + stamp(value[0]) + "   " + value[2]
+            )
+            self.item = next(
+                (
+                    r
+                    for r in self.tv.recordings
+                    if r["channel"] == self.channel and r["start"] == value[0] and r["state"] == "scheduled"
+                ),
+                None,
+            )
+            if value[0] <= time.time():
+                self.dialog = ("watch",)
+            elif self.item:
+                self.dialog = ("cancel", "planned")
+            else:
+                self.dialog = ("book", "leave")
+        elif self.page == "recordings":
+            self.item = value
+            self.heading = value["title"]
+            if value["state"] in ("scheduled", "recording"):
+                self.dialog = ("cancel", "planned")
+            elif value["state"] == "failed":
+                self.dialog = ("keep", "delete")
+            else:
+                self.dialog = ("play", "delete")
+
+    def tick(self, force=False):
+        app, tv = self.app, self.tv
+        if not force and time.monotonic() < self.due:
+            return
+        self.due = time.monotonic() + 0.25
+        available = (
+            app.model.state == State.HOME
+            and not app.setup_stage
+            and not app.settings_open
+            and not app.settings_hold.capturing
+            and bool(app.model.config)
+        )
+        if tv.wanted and available:
+            app.action_sounds.cancel()
+        tv.tick(app.configuration, available)
+        if not tv.enabled:
+            self.go("home")
+        if self.page == "guide" and not any(c["id"] == self.channel for c in tv.visible):
+            self.go("channels")
+        if self.page == "live" and not tv.wanted:
+            self.go("home")
+        if not tv.enabled or not available or self.page == "family":
+            self.canvas.place_forget()
+            self.clock.place_forget()
+            self.signature = None
+            if app.settings_open and app.settings_draft.key in ("view_tv", "scan_tv"):
+                app.draw_settings()
+            return
+        signature = (
+            self.page,
+            self.index,
+            self.dialog,
+            self.choice,
+            tv.status(),
+            tv.guide_stamp,
+            tv.error,
+            len(tv.visible),
+            str(tv.recordings),
+            app.language,
+            int(time.time() / 60),
+            app.root.winfo_width(),
+            app.root.winfo_height(),
+        )
+        if self.signature != signature or force:
+            self.signature = signature
+            self.draw()
+
+    def draw(self):
+        self.w, self.h = self.app.root.winfo_width(), self.app.root.winfo_height()
+        if self.w < 100:
+            return
+        self.scale = min(self.w / 1280, self.h / 720)
+        self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
+        tk.Misc.lift(self.canvas)
+        self.canvas.delete("all")
+        self.images.clear()
+        if self.page in ("power", "live"):
+            self.clock.place_forget()
+            return
+        if not self.art:
+            self.art = {key: Image.open(ART / (key + ".png")).convert("RGBA") for key in MENU}
+            self.linen = Image.open(ART / "linen.png").convert("RGB")
+            self.tape = Image.open(ART / "vhs.png").convert("RGBA")
+        self.draw_background()
+        self.app.draw_connectivity(bool(self.app.engine and self.app.engine.registered))
+        self.app.top.lift()
+        name = self.tv.station(self.channel)["name"] + "     " if self.page == "guide" else ""
+        self.clock.configure(text=name + self.day(time.time()) + "    " + stamp(time.time()))
+        self.clock.place(x=0, y=0, height=60)
+        self.clock.lift()
+        if self.page == "home":
+            self.home()
+        else:
+            self.table()
+        if self.dialog:
+            self.popup()
+        if self.tv.error:
+            self.label((self.w / 2, self.h * 0.94), self.text(self.tv.error), (22, "#ff9999"))
+
+    def table(self):
+        rows = self.rows()
+        if not rows:
+            message = self.tv.status() if self.page == "channels" else "empty"
+            self.label((self.w / 2, self.h / 2), self.text(message), (30, FG))
+            return
+        self.index = min(self.index, len(rows) - 1)
+        start = max(0, min(self.index - 3, len(rows) - 8))
+        w, h = self.w, self.h
+        pitch = (h - 132) / 8
+        cols, headers = {
+            "channels": ((0.06, 0.24, 0.61, 1), ("", "", "now", "next")),
+            "guide": ((0.22, 0.33, 0.46, 1), ("day", "start", "duration", "title")),
+            "recordings": ((0.16, 0.32, 0.5, 1), ("channels", "start", "", "title")),
+        }[self.page]
+        for left, right, title in zip((0, *cols), cols, headers):
+            self.label(((left + right) * w / 2, 94), self.text(title), (21, MUTED))
+        if self.page == "guide":
+            self.day_cells(rows[start : start + 8], pitch)
+        for index, row in enumerate(rows[start : start + 8], start):
+            y = 119 + (index - start) * pitch
+            fill = ("#202226", "#2c2e32")[index % 2]
+            if self.page == "channels":
+                shows = self.shows(row["id"])
+                titles = [s[2] for s in shows[:2]]
+                if shows and shows[0][0] > time.time():
+                    titles.insert(0, "—")
+                values = [str(row.get("number") or "–"), row["name"], *(titles + ["—", "—"])[:2]]
+            elif self.page == "guide":
+                begin, end, title = row
+                live = begin <= time.time()
+                fill = "#16493f" if live else ("#192230", "#263949")[datetime.fromtimestamp(begin).day % 2]
+                minutes = round((end - (time.time() if live else begin)) / 60)
+                values = ["", stamp(begin), ("+ " if live else "") + str(minutes) + " min", title]
+            else:
+                fill = {
+                    "recorded": "#124335",
+                    "recording": "#70282e",
+                    "scheduled": "#57491a",
+                    "failed": "#52252a",
+                }[row["state"]]
+                name = next((c["name"] for c in self.tv.channels if c["id"] == row["channel"]), "—")
+                values = [
+                    name,
+                    datetime.fromtimestamp(row["start"]).strftime("%d/%m %H:%M"),
+                    self.text(row["state"]),
+                    row["title"],
+                ]
+            self.canvas.create_rectangle(
+                0.22 * w if self.page == "guide" else 12,
+                y,
+                w - 20,
+                y + pitch - 4,
+                fill=fill,
+                outline=ACCENT if index == self.index else "",
+                width=3,
+            )
+            for left, right, value in zip((0, *cols), cols, values):
+                if left:
+                    self.canvas.create_line(w * left, y + 3, w * left, y + pitch - 7, fill=NIGHT)
+                self.fit((left + right) * w / 2, y + pitch / 2, value, w * (right - left) - 24)
+            if self.page == "guide" and any(
+                r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
+            ):
+                self.picture((w - 64, y + pitch / 2), self.tape, (59, 34))
+        if len(rows) > 8:
+            self.canvas.create_line(
+                w - 9,
+                120 + 8 * pitch * start / len(rows),
+                w - 9,
+                120 + 8 * pitch * (start + 8) / len(rows),
+                width=7,
+                fill=ACCENT,
+                capstyle="round",
+            )
+
+    def day_cells(self, rows, pitch):
+        from itertools import groupby
+
+        y = 119
+        for day, group in groupby(rows, lambda r: self.day(r[0])):
+            shows = list(group)
+            height = pitch * len(shows)
+            fill = ("#192230", "#263949")[datetime.fromtimestamp(shows[0][0]).day % 2]
+            self.canvas.create_rectangle(12, y, 0.22 * self.w, y + height - 4, fill=fill, outline="")
+            self.fit(0.11 * self.w + 6, y + height / 2, day, 0.22 * self.w - 25)
+            y += height
+
+    def fit(self, x, y, text, width):
+        if not text:
+            return
+        item = self.canvas.create_text(x, y, text=text, fill=FG)
+        for size in range(25, 10, -1):
+            self.canvas.itemconfigure(item, font=("DejaVu Sans", -int(size * self.scale), "bold"))
+            a, _, b, _ = self.canvas.bbox(item)
+            if b - a <= width:
+                return
+        self.canvas.itemconfigure(item, text=text[: max(1, int(len(text) * width / (b - a)) - 2)] + "…")
+
+    def popup(self):
+        x, y = self.w / 2, self.h / 2
+        self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
+        self.fit(x, y - 0.15 * self.h, self.heading, 0.72 * self.w)
+        for i, key in enumerate(self.dialog):
+            cx = x + (i - (len(self.dialog) - 1) / 2) * self.w * 0.38
+            active = i == self.choice
+            self.tile(
+                (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
+            )
+            self.fit(cx, y, self.text(key), 0.31 * self.w)
+        self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
+        self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
+
+    def draw_background(self) -> None:
+        size = self.w, self.h - 72
+        if self.backdrop is None or (self.backdrop.width(), self.backdrop.height()) != size:
+            self.backdrop = ImageTk.PhotoImage(ImageOps.fit(self.linen, size))
+        self.canvas.create_image(0, 72, image=self.backdrop, anchor="nw", tags="linen")
+
+    def label(self, point, title, style):
+        size, color = style
+        self.canvas.create_text(
+            *point, text=title, fill=color, font=("Segoe UI", -int(size * self.scale), "bold")
+        )
+
+    def picture(self, point, source, size):
+        photo = ImageTk.PhotoImage(source.resize(tuple(map(int, size))))
+        self.images.append(photo)
+        self.canvas.create_image(*point, image=photo)
+
+    def home(self):
+        w, h = self.w, self.h
+        colours = ("#124579", "#502578", "#80382a", "#193a64")
+        for i, item in enumerate(MENU):
+            x = w * (0.14 + i * 0.24)
+            width = min(0.215 * w, 0.49 * h)
+            y = h * 0.55
+            self.tile((x, y), (width, width * 1.12), (colours[i], i == self.index))
+            self.cover((x, y - width * 0.226), self.art[item], (width, width * 2 / 3))
+            self.label((x, y + width * 0.335), self.text(item), (23, FG))
+
+    def cover(self, point, source, size):
+        width, height = map(int, size)
+        radius = round(20 * self.scale)
+        mask = Image.new("L", (width * 3, height * 3))
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (0, 0, width * 3 - 1, height * 3 + radius * 3), radius * 3, fill=255
+        )
+        artwork = source.resize((width, height))
+        artwork.putalpha(mask.resize(artwork.size, Image.Resampling.LANCZOS))
+        self.picture(point, artwork, artwork.size)
+
+    def tile(self, centre, size, style):
+        width, height = map(int, size)
+        fill, active = style
+        key = (width, height, fill, active)
+        if key in self.frames:
+            self.canvas.create_image(*centre, image=self.frames[key], tags="card-frame")
+            return
+        pad = round(9 * self.scale)
+        radius = round(20 * self.scale)
+        bounds = width + 2 * pad, height + 2 * pad
+        frame = Image.new("RGBA", (bounds[0] * 3, bounds[1] * 3))
+        pen = ImageDraw.Draw(frame)
+
+        def rounded(inset, colour):
+            edge = 3 * inset
+            pen.rounded_rectangle(
+                (edge, edge, frame.width - edge - 1, frame.height - edge - 1),
+                (radius + pad - inset) * 3,
+                fill=colour,
+            )
+
+        if active:
+            rounded(0, ACCENT)
+            rounded(round(5 * self.scale), NIGHT)
+        rounded(pad, fill)
+        photo = ImageTk.PhotoImage(frame.resize(bounds, Image.Resampling.LANCZOS))
+        self.frames[key] = photo
+        self.canvas.create_image(*centre, image=photo, tags="card-frame")

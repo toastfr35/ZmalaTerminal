@@ -170,6 +170,8 @@ class InputControl:
         self.callback_alert = None
         if self.setup_stage:
             return
+        if getattr(self, 'television', None) and self.television.press(button):
+            return
         moving = self.model.state == State.HOME and button in ('left', 'right') and len(self.model.contacts) > 1
         if moving:
             direction = -1 if button == 'left' else 1

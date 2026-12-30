@@ -86,7 +86,7 @@ class SettingsDraft:
                         else list(ANSWER_DELAYS) if key == 'auto_answer'
                         else list(TV_IDLE_DELAYS) if key == 'tv_idle_seconds'
                         else list(USB_POWER_MODES) if key == 'usb_power'
-                        else [False, True] if key == 'auto_framing'
+                        else [False, True] if key in ('auto_framing','view_tv')
                         else list(range(0, 101, 5)) if key in ('ringtone_volume', 'action_sound_volume') else [3, 5])
         self.index = self.options.index(value) if value in self.options else 0
         if key in ('ringtone_volume', 'action_sound_volume') and value not in self.options:

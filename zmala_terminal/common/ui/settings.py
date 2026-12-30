@@ -77,6 +77,8 @@ def release_label(version):
 
 class SettingsView(SystemSettingsView):
     def settings_text(self, key):
+        if key in ('view_tv','scan_tv'):
+            return self.television.text(key)
         if key == 'server_configuration':
             from zmala_terminal.common.server_page import server_label
             return server_label(self.language, 'Server Configuration')
@@ -91,6 +93,10 @@ class SettingsView(SystemSettingsView):
         self.settings_release = appliance_release()
 
     def settings_value(self, key, value):
+        if key == 'view_tv':
+            return self.text('yes' if (self.television.tv.enabled if value is None else value) else 'no')
+        if key == 'scan_tv':
+            return self.television.text(self.television.tv.status())
         if key == 'tv_setup':
             from zmala_terminal.common.tv_profiles import DRIVERS
             profile = DRIVERS[getattr(self, 'tv_profile_saved', 'samsung')]
@@ -157,6 +163,8 @@ class SettingsView(SystemSettingsView):
         self.settings_canvas.create_image(x, y, image=image, anchor='nw', tags=tags)
 
     def settings_icon(self, key, x, y, size, background=PANEL, value=None):
+        if key in ('view_tv','scan_tv'):
+            key = 'tv_setup'
         language = value if key == 'language' else 'en'
         picture = self.text_renderer.portrait(artwork_path(key, language), int(size), background)
         self.settings_images.append(picture)
@@ -194,6 +202,7 @@ class SettingsView(SystemSettingsView):
         update_signature = (draft.updates.state, draft.updates.version) if draft.updates else None
         signature = (width, height, self.language, self.settings_open, int(self.settings_hold.progress*100),
                      device_id, draft.row, draft.editing, draft.index,
+                     (self.television.tv.enabled,self.television.tv.status()) if getattr(self,'television',None) else None,
                      draft.server_page.revision if draft.server_page else None,
                      draft.busy, draft.error, draft.confirm_exit, update_signature, system_signature,
                      getattr(self, 'ringtone_preview_state', ''),

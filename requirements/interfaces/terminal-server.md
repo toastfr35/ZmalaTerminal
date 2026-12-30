@@ -286,3 +286,13 @@ an incompatibility. Keep secret-free fixtures with the code that owns them.
 Use the pinned Zmala network lab for cross-component LAN/NAT and secure-relay
 scenarios. Treat skipped, fixture-only and physical qualification results
 separately.
+
+## Optional DVB television
+
+An enrolled terminal posts enabled, scan, channels (id, name, visible) and
+recordings (id, channel, title, start, end, state) to /api/device/television.
+Times are Unix seconds. The response contains command or null. Return ack
+(command UUID) and result on the next report. Retry by UUID. Older servers
+may reject this optional endpoint. Admin GET and POST /api/television?id=ACCOUNT
+read the latest report and queue enable, scan, select, schedule, cancel or
+delete. The terminal owns the recordings and applies tuner and space limits.

@@ -36,7 +36,8 @@ class SettingsControl:
         if feedback:
             level = (draft.options[draft.index] if self.settings_open and draft.editing
                      and draft.key == 'action_sound_volume' else config.get('action_sound_volume',20))
-            feedback.set_enabled(bool(level and self.engine and not editing and not self.setup_stage
+            tv_playing = getattr(self, 'television', None) and self.television.tv.wanted
+            feedback.set_enabled(bool(level and not tv_playing and self.engine and not editing and not self.setup_stage
                 and self.model.state in (State.HOME, State.CONFIRMING, State.CONFIRM_CALLBACK)
                 and not (self.engine and self.engine.call)
                 and not power.ringing and not power.ringtone_preview_status and not power.playback_active))
@@ -81,7 +82,10 @@ class SettingsControl:
             self.render()
 
     def new_settings_draft(self):
-        return SettingsDraft()
+        draft = SettingsDraft()
+        if getattr(self, 'television', None):
+            draft.fields_order = ('view_tv','scan_tv') + draft.fields_order
+        return draft
 
     def cancel_settings_hold(self):
         visible = self.settings_hold.capturing
@@ -172,7 +176,16 @@ class SettingsControl:
             else:
                 draft.confirm_exit = True
         elif button == 'green':
-            if draft.key == 'tv_setup':
+            if draft.key in ('view_tv','scan_tv'):
+                tv = self.television.tv
+                if draft.key == 'scan_tv':
+                    tv.apply({'action':'scan'})
+                elif draft.editing:
+                    tv.apply({'action':'enable','enabled':draft.options[draft.index]})
+                    draft.editing = False
+                else:
+                    draft.open({'view_tv':tv.enabled})
+            elif draft.key == 'tv_setup':
                 draft.error = not self.begin_tv_setup(self.model.config)
             elif draft.key == 'updates':
                 from zmala_terminal.common.update_menu import UpdateMenu
