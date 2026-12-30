@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -45,6 +46,8 @@ class Television:
         self.guide_stamp = 0
         self.viewer = None
         self.display_owner = self.previous_output = None
+        self.volume_file = None
+        self.volume_visible = False
         self.process = None
         self.task = None
         self.wanted = None
@@ -72,6 +75,7 @@ class Television:
         self.stop()
         self.wanted = None
         self.pending_scan = detected()
+        self.volume_visible = False
         self.state = dict(enabled=self.pending_scan, scan=self.pending_scan, recordings=self.recordings)
         self.save()
 
@@ -243,9 +247,32 @@ class Television:
                 if process is self.display_owner:
                     self.restore_display()
 
+    @property
+    def volume(self):
+        level = self.state.get("hdmi_volume", 100)
+        return level if type(level) is int and 0 <= level <= 100 else 100
+
+    def set_volume(self, percent, visible):
+        changed = percent != self.volume
+        if changed:
+            self.state["hdmi_volume"] = percent
+        self.volume_visible = visible
+        if self.volume_file:
+            self.write_volume()
+        if changed:
+            write_json(self.path, self.state)
+
+    def write_volume(self):
+        # A single byte holds the percentage and the overlay visibility bit.
+        self.volume_file.seek(0)
+        self.volume_file.write(bytes([self.volume | (128 if self.volume_visible else 0)]))
+
     def restore_display(self):
         from zmala_terminal.linux.tv_media import restore_output
 
+        if self.volume_file:
+            self.volume_file.close()
+            self.volume_file = None
         restore_output(self.previous_output)
         self.display_owner = self.previous_output = None
 
@@ -266,7 +293,12 @@ class Television:
         # Keep restoration in the controller. Playback workers can be killed on a call.
         self.previous_output = prepare_output()
         try:
-            self.display_owner = subprocess.Popen(args, start_new_session=True)
+            self.volume_file = tempfile.TemporaryFile(buffering=0)
+            self.write_volume()
+            fd = self.volume_file.fileno()
+            self.display_owner = subprocess.Popen(
+                [*args, "", str(fd)], start_new_session=True, pass_fds=(fd,)
+            )
         except OSError:
             self.restore_display()
             raise

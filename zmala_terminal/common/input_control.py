@@ -28,13 +28,20 @@ class InputControl:
         self.root.bind_all('<KeyPress>', self.other_key)
         self.root.bind('<F11>', self.toggle_fullscreen)
         self.volume_control = VolumeControl(self.root,
-                                            lambda: bool(self.engine) and not self.setup_stage and not self.settings_open,
+                                            lambda: (bool(self.engine) or self.playback_volume() is not None) and not self.setup_stage and not self.settings_open,
                                             self.volume_activity,
                                             lambda: (self.generation, self.model.state, self.setup_stage, self.settings_open),
-                                            in_call=lambda: self.model.state == State.IN_CALL)
+                                            in_call=lambda: self.model.state == State.IN_CALL,
+                                            playback=self.playback_volume)
         self.presenter_input = PresenterInput(self.root, self.keypress, self.keyrelease,
                                                self.pointer_button, None,
                                                self.remote_test_event)
+
+    def playback_volume(self):
+        view = getattr(self, 'television', None)
+        if view and self.model.state == State.HOME and view.page == 'live' and view.tv.wanted:
+            return view.tv
+        return None
 
     def pointer_button(self, held):
         """Pointer follows the same wake-only first press as the other buttons."""

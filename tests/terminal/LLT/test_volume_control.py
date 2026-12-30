@@ -1,7 +1,7 @@
 # @test T-LLT-041
 # @requirements LLR-TERM-CONFIG-024, LLR-TERM-REMOTE-016, LLR-TERM-AUDIO-006, LLR-TERM-AUDIO-007, LLR-TERM-AUDIO-008
 # @environment portable
-# @plan Check red closes on idle and in-call pages, flushes adjustments and consumes the press without hangup. Toggle the compact volume overlay with distinct middle presses; adjust left/right on the five-percent grid and test bounds, duplicate presses, disabled/unknown state, throttled writes and final flush. Check horizontal overlay feedback on idle and in-call pages, mixer failure, context preemption and unchanged microphone routing. Exercise default retries and USB wake separately; change a saved default while an unsent volume click is pending and verify it cannot overwrite that default.
+# @plan Check independent HDMI volume, persistence, mute and call preemption. Check red closes on idle and in-call pages, flushes adjustments and consumes the press without hangup. Toggle the compact volume overlay with distinct middle presses; adjust left/right on the five-percent grid and test bounds, duplicate presses, disabled/unknown state, throttled writes and final flush. Check horizontal overlay feedback on idle and in-call pages, mixer failure, context preemption and unchanged microphone routing. Exercise default retries and USB wake separately; change a saved default while an unsent volume click is pending and verify it cannot overwrite that default.
 # @pass Named assertions pass; skips and visual/hardware checks are recorded separately.
 
 """Dedicated volume page and bounded C20 playback writes."""
@@ -17,6 +17,58 @@ from zmala_terminal.linux import c20_volume
 
 
 class VolumeTests(unittest.TestCase):
+    def test_tv_volume_is_independent_and_call_preempts_overlay(self):
+        import tempfile
+        from zmala_terminal.common.input_control import InputControl, State
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.linux.tv_media import PlaybackVolume
+
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile(buffering=0) as stream:
+            tv = Television(Path(directory))
+            tv.volume_file = stream
+            tv.write_volume()
+            app = InputControl()
+            app.model = Mock(state=State.HOME)
+            app.television = Mock(page="live", tv=tv)
+            tv.wanted = ("watch", "channel")
+            control = VolumeControl(Mock(), lambda: True, Mock(), playback=app.playback_volume)
+            player = PlaybackVolume(Mock(), stream.fileno())
+            self.addCleanup(player.close)
+            with patch.object(c20_volume, "status") as status, patch.object(c20_volume, "request") as request, \
+                    patch.object(volume_control.tk, "Canvas"), patch.object(volume_control, "draw_volume") as draw:
+                control.pointer(True)
+                control.pointer(False)
+                control.button("left")
+                control.refresh()
+                player.refresh()
+                self.assertEqual(player.percent, 95)
+                draw.assert_called_once()
+                control.button("red")
+                player.refresh()
+                player.canvas.place_forget.assert_called_once()
+                self.assertEqual(Television(Path(directory)).volume, 95)
+                control.pointer(True)
+                control.pointer(False)
+                app.model.state = State.IN_CALL
+                control.refresh()
+                self.assertFalse(control.active)
+                status.assert_not_called()
+                request.assert_not_called()
+                status.return_value = (40, 40, False)
+                control.draw = Mock()
+                control.pointer(True)
+                control.button("right")
+                control.button("red")
+                request.assert_called_once_with(45)
+                self.assertEqual(tv.volume, 95)
+            player.close()
+
+    def test_tv_pcm_mute_and_unity(self):
+        from zmala_terminal.linux.tv_media import playback_pcm
+        samples = bytes([0, 128, 255, 127])
+        self.assertEqual(playback_pcm(samples, 0), bytes(4))
+        self.assertEqual(playback_pcm(samples, 100), samples)
+
     def test_red_closes_and_flushes_without_reaching_underlying_action(self):
         from zmala_terminal.common.input_control import InputControl
         for in_call in (False, True):

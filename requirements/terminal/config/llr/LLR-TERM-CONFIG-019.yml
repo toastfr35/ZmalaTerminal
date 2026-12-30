@@ -59,6 +59,8 @@ text: |
   During upscaling, sharpen luma according to local contrast and constrain
   the result to the local range. Leave chroma unsharpened.
   Preserve a software display fallback and report playback timing in the log.
+  Remember TV programme volume separately from USB call volume. Mute at
+  zero and preserve navigation sounds and the recorded stream.
   Release playback for incoming calls and return
   to the channel when idle. Use English and French labels according to locale.
   Settings shall present setting and action pages in one wrapping carousel with
