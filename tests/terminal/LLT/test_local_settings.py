@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify DVB packet ordering and TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -267,6 +267,38 @@ class TelevisionTests(unittest.TestCase):
             self.assertIsNone(view.tv.wanted)
             self.assertEqual(view.page, 'channels')
             view.tv.stop.assert_not_called()
+
+    def test_playback_requires_single_hdmi_and_exact_progressive_mode(self):
+        from zmala_terminal.linux.tv_media import playback_output
+        query = ("HDMI-1 connected primary 1280x720+0+0\n"
+                 "   1920x1080     60.00    50.00   59.94\n"
+                 "   1280x720      60.00   59.94*+\n")
+        self.assertEqual(playback_output(query), ('HDMI-1', '1280x720', '59.94'))
+        for invalid in (query.replace('1080 ', '1080i '), query.replace('50.00', '49.95'),
+                        query.replace('HDMI-1', 'DP-1'), query + query.replace('HDMI-1', 'HDMI-2'),
+                        query.replace('50.00', '50.00*').replace('59.94*+', '59.94')):
+            self.assertIsNone(playback_output(invalid))
+
+    def test_restore_hdmi_after_viewer_exit_and_failed_start(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.linux import tv_media
+        with tempfile.TemporaryDirectory() as directory, patch.object(tv_media, 'set_mode') as mode, \
+             patch.object(tv_media.subprocess, 'run') as query, patch.object(tv_media.subprocess, 'Popen') as spawn, \
+             patch('zmala_terminal.common.television.os.killpg', create=True):
+            query.return_value.stdout = "HDMI-1 connected primary\n   1920x1080 50.00\n   1280x720 60.00*\n"
+            tv = Television(Path(directory))
+            tv.worker('capture', {})
+            mode.assert_not_called()
+            for action in ('watch', 'play', 'follow'):
+                process = tv.worker(action, {})
+                mode.assert_called_with('HDMI-1', '1920x1080', '50.00')
+                tv.terminate(process)
+                mode.assert_called_with('HDMI-1', '1280x720', '60.00')
+            spawn.side_effect = OSError('failed')
+            with self.assertRaises(OSError):
+                tv.worker('play', 'recording.ts')
+            mode.assert_called_with('HDMI-1', '1280x720', '60.00')
+            self.assertEqual(mode.call_count, 8)
 
     def test_dvb_audio_arriving_after_video_is_presented_in_time(self):
         from types import SimpleNamespace

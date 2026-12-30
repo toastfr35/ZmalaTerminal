@@ -12,6 +12,68 @@ import time
 from zmala_terminal.common.json_storage import write_json
 
 RESERVE = 512 * 1024 * 1024
+PLAYBACK_TITLE = "Zmala TV playback"
+FULL_HD = ("1920x1080", "50.00")
+
+
+def playback_output(query):
+    """Return the active HDMI mode only for a single display supporting 1080p50."""
+    active = None
+    supported = set()
+    output = None
+    for line in query.splitlines():
+        if not line[:1].isspace():
+            output = line.split()[0] if " connected " in line else None
+            continue
+        if not output:
+            continue
+        fields = line.split()
+        for rate in fields[1:]:
+            mode = fields[0], rate.rstrip("*+")
+            if mode == FULL_HD:
+                supported.add(output)
+            if "*" in rate:
+                if active is not None:
+                    return None
+                active = output, *mode
+    if active and active[0] in supported and active[0].startswith("HDMI") and active[1:] != FULL_HD:
+        return active
+    return None
+
+
+def set_mode(output, resolution, rate):
+    subprocess.run(
+        ["xrandr", "--output", output, "--mode", resolution, "--rate", rate],
+        timeout=4,
+        check=True,
+        capture_output=True,
+    )
+
+
+def restore_output(previous):
+    if previous:
+        try:
+            set_mode(*previous)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"TV display restore failed: {error}", file=sys.stderr)
+
+
+def prepare_output():
+    try:
+        query = subprocess.run(
+            ["xrandr", "--current"], text=True, capture_output=True, timeout=2, check=True
+        )
+        previous = playback_output(query.stdout)
+        if previous:
+            try:
+                set_mode(previous[0], *FULL_HD)
+            except (OSError, subprocess.SubprocessError):
+                restore_output(previous)
+                raise
+        return previous
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"TV using current display mode: {error}", file=sys.stderr)
+        return None
 
 
 # @llr LLR-TERM-CONFIG-019
@@ -198,8 +260,10 @@ def decode(source):
     import tkinter as tk
 
     root = tk.Tk()
+    root.title(PLAYBACK_TITLE)
     root.overrideredirect(True)
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
+    print(f"TV display: {width}x{height}", file=sys.stderr)
     root.geometry(f"{width}x{height}+0+0")
     root.configure(bg="black")
     root.update()

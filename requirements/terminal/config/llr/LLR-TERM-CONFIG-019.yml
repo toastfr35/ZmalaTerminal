@@ -53,6 +53,11 @@ text: |
   preserve capture. For another channel show the recording and end time.
   Use accelerated colour conversion and scaling when available. Deinterlace
   standard definition broadcasts at field rate on the accelerated display.
+  For live, recorded and in-progress viewing, select 1920x1080 progressive
+  at 50 Hz on a single active HDMI output advertising that mode. Otherwise
+  retain the current mode. Restore the previous mode on exit or interruption.
+  During upscaling, sharpen luma according to local contrast and constrain
+  the result to the local range. Leave chroma unsharpened.
   Preserve a software display fallback and report playback timing in the log.
   Release playback for incoming calls and return
   to the channel when idle. Use English and French labels according to locale.
@@ -93,6 +98,8 @@ verification: |
   Check actual DVB tuning, guide and HDMI playback on a Pi. Compare output
   frame rate, late frames, player CPU and available render engine activity
   on the same sample. Verify playback without the accelerated library.
+  Check mode selection, incompatible displays, restoration after failure,
+  calls and exit, and continued recording without changing the display.
   Navigate every setting and both carousel wrap boundaries. Verify five visible
   icon cards with saved values, green acknowledgement, red cancellation and the
   selected card on return. Exercise both exit answers and ignored arrows. Render
