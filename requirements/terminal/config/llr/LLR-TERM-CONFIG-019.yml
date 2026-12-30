@@ -68,6 +68,14 @@ text: |
   active recordings and recorded playback. During tuning show the selected
   logo or channel name on a dark background until video starts. Show the
   current programme title beneath it when available.
+  Keep now and next titles on one line within their channel list cells.
+  Truncate overflowing titles with a measured ellipsis.
+  Block overlapping bookings before offering or confirming a recording.
+  Explain the one-recording limit in a dialog showing the existing programme,
+  channel and times. Allow adjacent bookings and retain cancellation access.
+  The recordings list shall reserve the bottom right for a red, localized
+  Back button even when empty. It shall return to TV home and yield to
+  the dialog controls while a recording dialog is open.
   For saved recordings, left and right shall skip backward and forward by
   60 seconds within the playable range. Green shall pause or resume. Show
   elapsed and total minutes and seconds for four seconds after a jump or

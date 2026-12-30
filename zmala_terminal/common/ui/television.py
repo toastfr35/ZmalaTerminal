@@ -59,6 +59,10 @@ TEXT = {
     "dismiss": ("OK", "OK"),
     "Scan queued": ("Scan queued", "En attente"),
     "No channels found": ("No channels found", "Aucune chaîne trouvée"),
+    "one_recording": (
+        "Only one programme can be recorded at a time.",
+        "Un seul programme peut être enregistré à la fois.",
+    ),
     "Recording conflict": ("Recording conflict", "Conflit d’enregistrement"),
     "Playback ended": ("Playback ended", "Lecture terminée"),
     "Recording interrupted": ("Recording interrupted", "Enregistrement interrompu"),
@@ -84,6 +88,7 @@ class TelevisionView:
         self.tuner_present = Path("/dev/dvb/adapter0/frontend0").exists()
         self.tv = Television(app.enrollment.path.parent / "television")
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
+        self.canvas.tag_bind("recordings-back", "<Button-1>", lambda event: self.press("red"))
         self.logo_images = {}
         self.page = "home"
         self.tv_selected = False
@@ -210,6 +215,15 @@ class TelevisionView:
             self.send = self.power.__enter__()
         self.send(action)
 
+    def show_conflict(self):
+        booking = self.tv.conflict(*self.programme[:2])
+        if not booking:
+            return False
+        self.item = booking
+        self.choice = 0
+        self.dialog = ("conflict",)
+        return True
+
     def select(self):
         if self.dialog:
             action = self.dialog[self.choice]
@@ -230,7 +244,7 @@ class TelevisionView:
                 self.go("live")
             elif action == "guide":
                 self.go("guide")
-            elif action == "book":
+            elif action == "book" and not self.show_conflict():
                 self.tv.schedule(self.channel, *self.programme)
             elif action in ("delete", "cancel"):
                 self.tv.remove(self.item, action == "cancel")
@@ -283,7 +297,7 @@ class TelevisionView:
                 self.dialog = ("watch",)
             elif self.item:
                 self.dialog = ("cancel", "planned")
-            else:
+            elif not self.show_conflict():
                 self.dialog = ("book", "leave")
         elif self.page == "recordings":
             self.item = value
@@ -383,8 +397,16 @@ class TelevisionView:
             self.table()
         if self.dialog:
             self.popup()
+        elif self.page == "recordings":
+            self.back_button(
+                (self.w - 116 * scale, self.h - 40 * scale), (192 * scale, 52 * scale), "recordings-back"
+            )
         if self.tv.error:
-            self.label((self.w / 2, self.h * 0.94), self.text(self.tv.error), (22, "#ff9999"))
+            if self.page == "recordings":
+                width = self.w - 264 * scale
+                self.fit(width / 2 + 16 * scale, self.h - 40 * scale, self.text(self.tv.error), width)
+            else:
+                self.label((self.w / 2, self.h * 0.94), self.text(self.tv.error), (22, "#ff9999"))
 
     def table(self):
         rows = self.rows()
@@ -396,7 +418,8 @@ class TelevisionView:
         start = max(0, min(self.index - 3, len(rows) - 8))
         w, h = self.w, self.h
         s = self.scale
-        pitch = (h - 132 * s) / 8
+        footer = 72 * s if self.page == "recordings" else 0
+        pitch = (h - 132 * s - footer) / 8
         cols, headers = {
             "channels": ((0.06, 0.24, 0.61, 1), ("", "", "now", "next")),
             "guide": ((0.22, 0.33, 0.46, 1), ("day", "start", "duration", "title")),
@@ -453,7 +476,13 @@ class TelevisionView:
                 )
                 if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
                     continue
-                self.fit(x, y + pitch / 2, value, width)
+                if self.page == "channels" and left >= cols[1]:
+                    edge = min(right * w, w - 20 * s)
+                    self.fit(
+                        (left * w + edge) / 2, y + pitch / 2, value, edge - left * w - 24 * s, truncate=True
+                    )
+                else:
+                    self.fit(x, y + pitch / 2, value, width)
             if self.page == "guide" and any(
                 r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
             ):
@@ -484,21 +513,48 @@ class TelevisionView:
             self.fit(0.11 * self.w + 6 * s, y + height / 2, day, 0.22 * self.w - 25 * s)
             y += height
 
-    def fit(self, x, y, text, width):
+    def fit(self, x, y, text, width, *, truncate=False):
         if not text:
             return
+        text = " ".join(text.splitlines())
         item = self.canvas.create_text(x, y, text=text, fill=FG)
-        for size in range(25, 10, -1):
+        for size in range(25, 24 if truncate else 10, -1):
             self.canvas.itemconfigure(item, font=("DejaVu Sans", -int(size * self.scale), "bold"))
             a, _, b, _ = self.canvas.bbox(item)
             if b - a <= width:
                 return
-        self.canvas.itemconfigure(item, text=text[: max(1, int(len(text) * width / (b - a)) - 2)] + "…")
+        # Measure the actual prefix including the ellipsis. Broadcast titles
+        # often mix wide letters and narrow punctuation.
+        low, high = 0, len(text) - 1
+        best = ""
+        while low <= high:
+            middle = (low + high) // 2
+            candidate = text[:middle].rstrip() + "…"
+            self.canvas.itemconfigure(item, text=candidate)
+            a, _, b, _ = self.canvas.bbox(item)
+            if b - a <= width:
+                best = candidate
+                low = middle + 1
+            else:
+                high = middle - 1
+        self.canvas.itemconfigure(item, text=best)
 
     def popup(self):
         x, y = self.w / 2, self.h / 2
         self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
-        if self.dialog == ("busy",):
+        if self.dialog == ("conflict",):
+            item = self.item
+            name = next(
+                (c["name"] for c in self.tv.channels if c["id"] == item["channel"]), str(item["channel"])
+            )
+            start, end = (datetime.fromtimestamp(item[k]) for k in ("start", "end"))
+            finish = end.strftime("%H:%M" if start.date() == end.date() else "%d/%m %H:%M")
+            self.label((x, y - 0.21 * self.h), self.text("Recording conflict"), (27, "#ff9999"))
+            self.fit(x, y - 0.15 * self.h, self.text("one_recording"), 0.74 * self.w)
+            self.fit(x, y - 0.085 * self.h, item["title"], 0.74 * self.w)
+            self.fit(x, y - 0.03 * self.h, f"{name}  ·  {start:%d/%m %H:%M} – {finish}", 0.74 * self.w)
+            y += 0.07 * self.h
+        elif self.dialog == ("busy",):
             item = self.tv.active
             name = self.tv.station(item["channel"])["name"]
             self.fit(x, y - 0.19 * self.h, self.text("recording_busy"), 0.74 * self.w)
@@ -523,13 +579,19 @@ class TelevisionView:
             self.tile(
                 (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
             )
-            label = self.text("dismiss" if key == "busy" else key)
+            label = self.text("dismiss" if key in ("busy", "conflict") else key)
             if key == "continue":
                 minutes, seconds = divmod(self.tv.position_ms(self.item["id"]) // 1000, 60)
                 label += f" {minutes} min {seconds:02d} s"
             self.fit(cx, y, label, 0.31 * self.w)
-        self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
-        self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
+        self.back_button((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h))
+
+    def back_button(self, centre, size, tag=None):
+        frame = self.tile(centre, size, ("#9f2438", False))
+        text = self.label(centre, self.text("back"), (21, FG))
+        if tag:
+            self.canvas.addtag_withtag(tag, frame)
+            self.canvas.addtag_withtag(tag, text)
 
     def popup_heading(self, x, y):
         station = self.item["channel"] if self.page == "recordings" else self.channel
@@ -584,7 +646,7 @@ class TelevisionView:
 
     def label(self, point, title, style):
         size, color = style
-        self.canvas.create_text(
+        return self.canvas.create_text(
             *point, text=title, fill=color, font=("Segoe UI", -int(size * self.scale), "bold")
         )
 
@@ -634,8 +696,7 @@ class TelevisionView:
         fill, active = style
         key = (width, height, fill, active)
         if key in self.frames:
-            self.canvas.create_image(*centre, image=self.frames[key], tags="card-frame")
-            return
+            return self.canvas.create_image(*centre, image=self.frames[key], tags="card-frame")
         pad = round(9 * self.scale)
         radius = round(20 * self.scale)
         bounds = width + 2 * pad, height + 2 * pad
@@ -656,4 +717,4 @@ class TelevisionView:
         rounded(pad, fill)
         photo = ImageTk.PhotoImage(frame.resize(bounds, Image.Resampling.LANCZOS))
         self.frames[key] = photo
-        self.canvas.create_image(*centre, image=photo, tags="card-frame")
+        return self.canvas.create_image(*centre, image=photo, tags="card-frame")

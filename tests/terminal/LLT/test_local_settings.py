@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify on-demand seven-day programme reports and HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify on-demand seven-day programme reports and HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, bounded now/next titles, localized recordings footer and red return, TV startup, scan-busy dismissal, TV controls, conflict dialogs and adjacent bookings, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -213,6 +213,79 @@ class LocalSettingsTests(unittest.TestCase):
 
 
 class TelevisionTests(unittest.TestCase):
+    def test_now_next_width_uses_measured_ellipsis(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.scale, view.canvas = 1, Mock()
+        current = {}
+        view.canvas.create_text.side_effect = lambda x,y,**args: current.update(args)
+        view.canvas.itemconfigure.side_effect = lambda item,**args: current.update(args)
+        view.canvas.bbox.side_effect = lambda item: (0,0,sum(9 if c=='W' else 3 for c in current['text']),20)
+        view.fit(0,0,'WWWWiiiiiiii',23,truncate=True)
+        self.assertEqual(current['text'], 'WW…')
+        view.fit(0,0,'A\nB',23,truncate=True)
+        self.assertEqual(current['text'], 'A B')
+
+
+    def test_overlap_dialog_preserves_booking_and_rechecks_before_confirm(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.common.ui.television import TelevisionView
+        with tempfile.TemporaryDirectory() as directory, patch('time.time', return_value=10):
+            view = TelevisionView.__new__(TelevisionView)
+            tv = view.tv = Television(Path(directory))
+            tv.channels = [dict(id=1,name='One'),dict(id=2,name='Two')]
+            tv.guide = {1:{60:(60,120,'New')}}
+            view.channel = 1
+            view.go('guide')
+            view.select()
+            self.assertEqual(view.dialog, ('book','leave'))
+            tv.schedule(2, 90, 150, 'First')
+            view.select()
+            self.assertEqual(view.dialog, ('conflict',))
+            self.assertEqual(view.item['title'], 'First')
+            view.select()
+            view.select()
+            self.assertEqual(view.dialog, ('conflict',))
+            self.assertEqual(len(tv.recordings), 1)
+            self.assertTrue(tv.conflict(100,110))
+            self.assertTrue(tv.conflict(50,200))
+            self.assertIsNone(tv.conflict(20,90))
+            tv.schedule(2,150,180,'Next')
+            self.assertEqual(len(tv.recordings),2)
+
+
+    def test_recordings_back_on_empty_and_scrolling_lists(self):
+        from zmala_terminal.common.ui.television import TelevisionView, State, FG
+        view = TelevisionView.__new__(TelevisionView)
+        view.app = Mock(language='fr')
+        view.app.model.state = State.HOME
+        view.app.root.winfo_width.return_value = 1280
+        view.app.root.winfo_height.return_value = 720
+        view.tv = Mock(enabled=True, error='', channels=[], recordings=[])
+        view.canvas, view.tile, view.label = Mock(), Mock(), Mock()
+        view.fit, view.draw_header, view.popup, view.tick = Mock(), Mock(), Mock(), Mock()
+        view.art, view.scale, view.images, view.card = {'loaded': True}, 1, [], 1
+        view.go('recordings')
+        with patch('tkinter.Misc.lift'):
+            view.draw()
+            view.label.assert_called_with((1164, 680), 'Retour', (21, FG))
+            view.tile.assert_called_with((1164, 680), (192, 52), ('#9f2438', False))
+            view.tv.recordings = [dict(channel=1, title='News', start=100, state='scheduled')]*10
+            view.logo = Mock(return_value=False)
+            view.index = 9
+            view.draw()
+            self.assertEqual(view.canvas.create_rectangle.call_count, 8)
+            self.assertLess(view.canvas.create_rectangle.call_args.args[3], 654)
+            view.tile.reset_mock()
+            view.dialog = ('cancel', 'planned')
+            view.draw()
+            view.tile.assert_not_called()
+            view.press('red')
+            self.assertEqual(view.page, 'recordings')
+            view.press('red')
+            self.assertEqual((view.page, view.index), ('home', 1))
+
+
     def test_on_demand_guide_is_channel_scoped_and_bounded(self):
         from zmala_terminal.common.television import Television
         with tempfile.TemporaryDirectory() as directory, patch('zmala_terminal.common.television.time.time', return_value=100):

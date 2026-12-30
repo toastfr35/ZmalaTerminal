@@ -93,15 +93,21 @@ class Television:
     def file(self, item):
         return self.root / (item["id"] + ".ts")
 
+    def conflict(self, start, end):
+        return next(
+            (
+                r
+                for r in self.recordings
+                if r["state"] in ("scheduled", "recording") and start < r["end"] and end > r["start"]
+            ),
+            None,
+        )
+
     def schedule(self, sid, start, end, title, identity=None):
         self.station(sid)
         if end <= max(time.time(), start) or len(self.recordings) >= 256:
             raise ValueError("Check recording time or library capacity")
-        if any(
-            start < r["end"] and end > r["start"]
-            for r in self.recordings
-            if r["state"] in ("scheduled", "recording")
-        ):
+        if self.conflict(start, end):
             raise ValueError("Recording conflict")
         self.recordings.append(
             dict(
