@@ -39,6 +39,8 @@ class Television:
             self.state["enabled"] = detected()
             self.save()
         self.channels = read(root / "channels.json", [])
+        self.logos = {}
+        self.logo_failures = {}
         self.guide = {}
         self.guide_stamp = 0
         self.process = None
@@ -165,7 +167,11 @@ class Television:
 
     def sync(self, config):
         if not self.messages.empty():
-            source, command = self.messages.get()
+            source, command, artwork = self.messages.get()
+            if source is config:
+                self.logos.update(artwork)
+                if artwork:
+                    self.next_sync = 0
             self.syncing = False
             if source is config and command is None and self.state.pop("ack", None):
                 self.save()
@@ -188,12 +194,30 @@ class Television:
         self.syncing = True
         report = json.loads(json.dumps(self.report()))
 
+        requested = {
+            str(c["id"]): c["name"]
+            for c in report["channels"]
+            if c["name"] not in self.logos and time.time() >= self.logo_failures.get(c["name"], 0)
+        }
+        batch = list(requested)[:10]
+        if batch:
+            report["wantLogos"] = [int(sid) for sid in batch]
+            for sid in batch:
+                self.logo_failures[requested[sid]] = time.time() + 600
+
         def exchange():
+            artwork = {}
             try:
-                command = json.loads(config.request("/api/device/television", report))["command"]
+                response = json.loads(config.request("/api/device/television", report))
+                command = response["command"]
+                logos = response.get("logos", {})
+                if isinstance(logos, dict):
+                    artwork = {
+                        requested[sid]: logos[sid] for sid in batch if isinstance(logos.get(sid), str)
+                    }
             except (OSError, ValueError, KeyError, RuntimeError):
                 command = {}
-            self.messages.put((config, command))
+            self.messages.put((config, command, artwork))
 
         threading.Thread(target=exchange, daemon=True).start()
 

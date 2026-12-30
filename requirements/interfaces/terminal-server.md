@@ -296,3 +296,8 @@ Times are Unix seconds. The response contains command or null. Return ack
 may reject this optional endpoint. Admin GET and POST /api/television?id=ACCOUNT
 read the latest report and queue enable, scan, select, schedule, cancel or
 delete. The terminal owns the recordings and applies tuner and space limits.
+
+A terminal may include wantLogos, up to ten reported service IDs per request.
+Supporting servers return logos keyed by service ID, with base64 PNG values
+for recognised channel names. Missing entries use the broadcast name.
+Older terminals and servers can omit both fields.

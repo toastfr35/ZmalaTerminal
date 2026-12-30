@@ -1,5 +1,7 @@
 """Remote-driven television views on the Terminal's existing Tk display."""
 
+from base64 import b64decode
+from io import BytesIO
 from datetime import datetime
 from pathlib import Path
 import time
@@ -69,7 +71,7 @@ class TelevisionView:
         self.tuner_present = Path("/dev/dvb/adapter0/frontend0").exists()
         self.tv = Television(app.enrollment.path.parent / "television")
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
-        self.clock = tk.Label(app.top, fg=FG, bg="black", font=("DejaVu Sans", -20, "bold"))
+        self.logo_images = {}
         self.page = "home"
         self.index = self.channel = self.choice = self.card = 0
         self.dialog = ()
@@ -258,7 +260,6 @@ class TelevisionView:
             self.go("home")
         if not tv.enabled or not available or self.page == "family":
             self.canvas.place_forget()
-            self.clock.place_forget()
             self.signature = None
             if app.settings_open and app.settings_draft.key in ("view_tv", "scan_tv"):
                 app.draw_settings()
@@ -271,7 +272,9 @@ class TelevisionView:
             tv.status(),
             tv.guide_stamp,
             tv.error,
-            len(tv.visible),
+            tuple(c["name"] for c in tv.visible),
+            len(tv.logos),
+            getattr(app, "connection_drawn", None),
             str(tv.recordings),
             app.language,
             int(time.time() / 60),
@@ -292,7 +295,6 @@ class TelevisionView:
         self.canvas.delete("all")
         self.images.clear()
         if self.page in ("power", "live"):
-            self.clock.place_forget()
             return
         if not self.art:
             self.art = {key: Image.open(ART / (key + ".png")).convert("RGBA") for key in MENU}
@@ -300,11 +302,7 @@ class TelevisionView:
             self.tape = Image.open(ART / "vhs.png").convert("RGBA")
         self.draw_background()
         self.app.draw_connectivity(bool(self.app.engine and self.app.engine.registered))
-        self.app.top.lift()
-        name = self.tv.station(self.channel)["name"] + "     " if self.page == "guide" else ""
-        self.clock.configure(text=name + self.day(time.time()) + "    " + stamp(time.time()))
-        self.clock.place(x=0, y=0, height=60)
-        self.clock.lift()
+        self.draw_header()
         if self.page == "home":
             self.home()
         else:
@@ -374,7 +372,13 @@ class TelevisionView:
             for left, right, value in zip((0, *cols), cols, values):
                 if left:
                     self.canvas.create_line(w * left, y + 3, w * left, y + pitch - 7, fill=NIGHT)
-                self.fit((left + right) * w / 2, y + pitch / 2, value, w * (right - left) - 24)
+                x, width = (left + right) * w / 2, w * (right - left) - 24
+                station = (self.page == "channels" and left == cols[0]) or (
+                    self.page == "recordings" and not left
+                )
+                if station and self.logo(value, x, y + pitch / 2, width, pitch - 16):
+                    continue
+                self.fit(x, y + pitch / 2, value, width)
             if self.page == "guide" and any(
                 r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
             ):
@@ -416,7 +420,12 @@ class TelevisionView:
     def popup(self):
         x, y = self.w / 2, self.h / 2
         self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
-        self.fit(x, y - 0.15 * self.h, self.heading, 0.72 * self.w)
+        station = self.item["channel"] if self.page == "recordings" else self.channel
+        name = next((c["name"] for c in self.tv.channels if c["id"] == station), "")
+        shown = self.logo(name, x, y - 0.19 * self.h, 0.22 * self.w, 0.11 * self.h)
+        if not shown or self.page != "channels":
+            heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
+            self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
         for i, key in enumerate(self.dialog):
             cx = x + (i - (len(self.dialog) - 1) / 2) * self.w * 0.38
             active = i == self.choice
@@ -427,11 +436,79 @@ class TelevisionView:
         self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
         self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
 
+    def logo(self, name, x, y, width, height):
+        if name not in self.tv.logos:
+            return False
+        if name not in self.logo_images:
+            try:
+                with Image.open(
+                    BytesIO(b64decode(self.tv.logos[name], validate=True)), formats=["PNG"]
+                ) as source:
+                    if source.width * source.height > 2000000:
+                        return False
+                    artwork = source.convert("RGBA")
+                    self.logo_images[name] = artwork.crop(artwork.getbbox())
+            except (ValueError, OSError, Image.DecompressionBombError):
+                return False
+        artwork = self.logo_images[name]
+        ratio = min(width / artwork.width, height / artwork.height)
+        if ratio <= 0:
+            return False
+        self.picture((x, y), artwork, (max(1, artwork.width * ratio), max(1, artwork.height * ratio)))
+        return True
+
+    def draw_header(self):
+        x = 18
+        if self.page == "guide":
+            name = self.tv.station(self.channel)["name"]
+            if self.logo(name, 73, 36, 110, 46):
+                x = 152
+            else:
+                self.fit(106, 36, name, 176)
+                x = 220
+        self.canvas.create_text(
+            x,
+            36,
+            anchor="w",
+            text=self.day(time.time()) + "    " + stamp(time.time()),
+            fill=FG,
+            font=("DejaVu Sans", -20, "bold"),
+        )
+        source = self.app.connectivity
+        offset = self.w - self.app.status_width - 18
+        for item in source.find_all():
+            points = source.coords(item)
+            style = {
+                key: source.itemcget(item, key) for key in ("anchor",) if source.type(item) != "polygon"
+            }
+            if source.type(item) == "image":
+                image = source.itemcget(item, "image")
+                raw = source.tk.call(image, "data", "-format", "png")
+                icon = Image.open(BytesIO(raw)).convert("RGBA")
+                mask = icon.convert("L").point(lambda n: min(255, n * 8))
+                icon.putalpha(mask)
+                photo = ImageTk.PhotoImage(icon)
+                self.images.append(photo)
+                self.canvas.create_image(offset + points[0], 12 + points[1], image=photo, **style)
+            elif source.type(item) == "polygon":
+                self.canvas.create_polygon(
+                    *[v + (offset if i % 2 == 0 else 12) for i, v in enumerate(points)],
+                    fill=source.itemcget(item, "fill"),
+                )
+            elif source.type(item) == "text":
+                self.canvas.create_text(
+                    offset + points[0],
+                    12 + points[1],
+                    text=source.itemcget(item, "text"),
+                    fill=source.itemcget(item, "fill"),
+                    **style,
+                )
+
     def draw_background(self) -> None:
-        size = self.w, self.h - 72
+        size = self.w, self.h
         if self.backdrop is None or (self.backdrop.width(), self.backdrop.height()) != size:
             self.backdrop = ImageTk.PhotoImage(ImageOps.fit(self.linen, size))
-        self.canvas.create_image(0, 72, image=self.backdrop, anchor="nw", tags="linen")
+        self.canvas.create_image(0, 0, image=self.backdrop, anchor="nw", tags="linen")
 
     def label(self, point, title, style):
         size, color = style
