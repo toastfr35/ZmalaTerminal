@@ -44,6 +44,12 @@ TEXT = {
     "scan_tv": ("Scan channels", "Rechercher les chaînes"),
     "view_tv": ("TV viewing", "Télévision"),
     "Scanning": ("Scanning…", "Recherche…"),
+    "tuner_busy": ("Channel scan in progress", "Recherche des chaînes en cours"),
+    "try_after_scan": (
+        "Choose Watch again when the scan finishes.",
+        "Sélectionnez Regarder à la fin de la recherche.",
+    ),
+    "dismiss": ("OK", "OK"),
     "Scan queued": ("Scan queued", "En attente"),
     "No channels found": ("No channels found", "Aucune chaîne trouvée"),
     "Recording conflict": ("Recording conflict", "Conflit d’enregistrement"),
@@ -175,8 +181,12 @@ class TelevisionView:
                 if not any(c["id"] == self.channel for c in self.tv.visible):
                     self.go("channels")
                     return
-                if self.tv.active or self.tv.task == "scan":
-                    self.tv.error = "recording" if self.tv.active else "Scanning"
+                if self.tv.task == "scan":
+                    self.choice = 0
+                    self.dialog = ("dismiss",)
+                    return
+                if self.tv.active:
+                    self.tv.error = "recording"
                     return
                 self.tv.wanted = ("watch", self.tv.station(self.channel))
                 self.go("live")
@@ -252,6 +262,8 @@ class TelevisionView:
         if tv.wanted and available:
             app.action_sounds.cancel()
         tv.tick(app.configuration, available)
+        if self.dialog == ("dismiss",) and tv.task != "scan":
+            self.dialog = ()
         if not tv.enabled:
             self.go("home")
         if self.page == "guide" and not any(c["id"] == self.channel for c in tv.visible):
@@ -420,12 +432,13 @@ class TelevisionView:
     def popup(self):
         x, y = self.w / 2, self.h / 2
         self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
-        station = self.item["channel"] if self.page == "recordings" else self.channel
-        name = next((c["name"] for c in self.tv.channels if c["id"] == station), "")
-        shown = self.logo(name, x, y - 0.19 * self.h, 0.22 * self.w, 0.11 * self.h)
-        if not shown or self.page != "channels":
-            heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
-            self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
+        if self.dialog == ("dismiss",):
+            self.fit(x, y - 0.19 * self.h, self.text("tuner_busy"), 0.74 * self.w)
+            self.fit(x, y - 0.125 * self.h, self.text("try_after_scan"), 0.74 * self.w)
+            self.label((x, y - 0.055 * self.h), self.text(self.tv.status()), (25, "#71ddba"))
+            y += 0.055 * self.h
+        else:
+            self.popup_heading(x, y)
         for i, key in enumerate(self.dialog):
             cx = x + (i - (len(self.dialog) - 1) / 2) * self.w * 0.38
             active = i == self.choice
@@ -435,6 +448,14 @@ class TelevisionView:
             self.fit(cx, y, self.text(key), 0.31 * self.w)
         self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
         self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
+
+    def popup_heading(self, x, y):
+        station = self.item["channel"] if self.page == "recordings" else self.channel
+        name = next((c["name"] for c in self.tv.channels if c["id"] == station), "")
+        shown = self.logo(name, x, y - 0.19 * self.h, 0.22 * self.w, 0.11 * self.h)
+        if not shown or self.page != "channels":
+            heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
+            self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
 
     def logo(self, name, x, y, width, height):
         if name not in self.tv.logos:
