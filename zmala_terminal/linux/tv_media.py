@@ -3,6 +3,7 @@
 from collections import deque
 import ctypes
 import json
+import mmap
 from pathlib import Path
 import shutil
 import subprocess
@@ -255,8 +256,54 @@ def close_audio_input(audio):
         pass
 
 
-def decode(source):
+class PlaybackVolume:
+    """Read volume from the controller without touching the HDMI master mixer."""
+
+    def __init__(self, root, fd):
+        self.root = root
+        self.shared = mmap.mmap(fd, 1, access=mmap.ACCESS_READ) if fd is not None else None
+        self.percent = 100
+        self.last = None
+        self.canvas = None
+
+    def refresh(self):
+        if self.shared is None:
+            return
+        value = self.shared[0]
+        if value == self.last:
+            return
+        self.last = value
+        self.percent = value & 127
+        if value & 128:
+            import tkinter as tk
+            from zmala_terminal.common.volume_control import draw_volume
+
+            if self.canvas is None:
+                self.canvas = tk.Canvas(self.root, highlightthickness=0, takefocus=False)
+            draw_volume(self.root, self.canvas, self.percent)
+        elif self.canvas is not None:
+            self.canvas.place_forget()
+
+    def close(self):
+        if self.shared is not None:
+            self.shared.close()
+
+
+def playback_pcm(data, percent):
+    if percent == 100:
+        return data
+    if not percent:
+        return bytes(len(data))
+    import numpy as np
+    from zmala_terminal.linux.sound_levels import gain_db
+
+    samples = np.frombuffer(data, dtype="<i2")
+    return (samples * (10 ** (gain_db(percent) / 20))).astype("<i2").tobytes()
+
+
+def decode(source, volume_fd=None):
     import av
+    import numpy  # noqa: F401 - initialise before playback to avoid a stall on first adjustment
     import tkinter as tk
 
     root = tk.Tk()
@@ -268,6 +315,7 @@ def decode(source):
     root.configure(bg="black")
     root.update()
     display = VideoDisplay(root)
+    volume = PlaybackVolume(root, volume_fd)
     deinterlacer = Deinterlacer()
     from zmala_terminal.linux.action_sounds import hdmi_playback_device
 
@@ -326,11 +374,13 @@ def decode(source):
                             continue
                         if delay > 0:
                             time.sleep(delay)
+                    volume.refresh()
                     if isinstance(frame, av.AudioFrame):
                         if audio.poll() is None:
                             for chunk in resample.resample(frame):
                                 try:
-                                    audio.stdin.write(bytes(chunk.planes[0])[: chunk.samples * 4])
+                                    pcm = bytes(chunk.planes[0])[: chunk.samples * 4]
+                                    audio.stdin.write(playback_pcm(pcm, volume.percent))
                                 except BrokenPipeError:
                                     break
                         continue
@@ -341,6 +391,7 @@ def decode(source):
                 if packet.stream.type == "audio" and not packet.size:
                     close_audio_input(audio)
     finally:
+        volume.close()
         display.close()
         close_audio_input(audio)
         try:
@@ -351,21 +402,26 @@ def decode(source):
         root.destroy()
 
 
-def live(station):
+def live(station, volume_fd=None):
     from zmala_terminal.linux.broadcast import transport
 
     with transport(station) as stream:
+        args = [sys.executable, "-m", __spec__.name, "play", '"pipe:0"']
+        if volume_fd is not None:
+            args.extend(["", str(volume_fd)])
         with subprocess.Popen(
-            [sys.executable, "-m", __spec__.name, "play", '"pipe:0"'], stdin=subprocess.PIPE
+            args, stdin=subprocess.PIPE, pass_fds=() if volume_fd is None else (volume_fd,)
         ) as player:
             while player.poll() is None:
                 player.stdin.write(stream.read(65536))
 
 
-def main(action, value, output=None):
+def main(action, value, output=None, volume_fd=None):
     from zmala_terminal.linux.broadcast import guide, scan
 
     data = json.loads(value)
+    if volume_fd is not None:
+        volume_fd = int(volume_fd)
     if action == "scan":
 
         def progress(done):
@@ -392,12 +448,12 @@ def main(action, value, output=None):
     elif action == "capture":
         capture(data, Path(output))
     elif action == "watch":
-        live(data)
+        live(data, volume_fd)
     elif action == "follow":
         with Path(data).open("rb") as stream:
-            decode(GrowingStream(stream))
+            decode(GrowingStream(stream), volume_fd)
     elif action == "play":
-        decode(data)
+        decode(data, volume_fd)
 
 
 if __name__ == "__main__":
