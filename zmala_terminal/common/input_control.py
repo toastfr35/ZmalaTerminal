@@ -194,7 +194,10 @@ class InputControl:
                 if not self.television.tv_selected:
                     self.model.index = position
                 self.notice = ''
-                self.render()
+                if index == len(entries)-1 or self.television.tv_selected:
+                    self.render()
+                else:
+                    self.render_selection()
                 return
         elif button in ('green', 'red'):
             self.carousel_motion = None
@@ -220,4 +223,15 @@ class InputControl:
         if self.model.state == State.HOME and button in ('left', 'right'):
             self.notice = ''
         self.action(action)
+        if moving:
+            self.render_selection()
+        else:
+            self.render()
+
+    def render_selection(self):
+        # The next animation tick moves the cards. Avoid re-laying out the
+        # complete scene for each arrow while the prompts are unchanged.
+        if (getattr(self, 'pose_context', None) and self.avatar.winfo_ismapped()
+                and self.title.cget('text') == self.text('choose') and not self.subtitle.cget('text')):
+            return
         self.render()

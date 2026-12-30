@@ -1,4 +1,6 @@
 """Carousel portraits and notification icons. The controller owns state and renderer lifetime."""
+from collections import OrderedDict
+from dataclasses import dataclass
 import math
 import time
 import tkinter as tk
@@ -9,9 +11,108 @@ from zmala_terminal.common.configuration import ROOT
 from zmala_terminal.common.theme import BG, FG, MUTED, GREEN, RED, PANEL, ACCENT, BADGE_RED, BADGE_WHITE
 
 STATUS_HEIGHT = CONTACT_STATUS_HEIGHT
+ZOOM_STEPS = 12
+# The centre and both neighbours zoom. Outer cards only translate.
+MAX_POSES = 3 * ZOOM_STEPS + 10
+
+
+@dataclass
+class CardPose:
+    tag: str
+    x: float
+    images: list
 
 
 class CarouselView:
+    # @llr LLR-TERM-UI-019
+    def prepare_motion(self, entries, position, layout, width, height):
+        """Build one nearby pose per idle interval. Never queue work during a move."""
+        radius = layout.slots//2
+        neighbours = [entries[(position+j) % len(entries)] for j in range(-radius-1, radius+2)]
+        signature = (layout, tuple(self.pose_key(person, 0) for person in neighbours))
+        if signature == getattr(self, 'motion_signature', None):
+            return
+        self.motion_signature = signature
+        jobs = [(person, step) for step in (0, ZOOM_STEPS, *range(1, ZOOM_STEPS))
+                for j, person in enumerate(neighbours) if not step or abs(j-radius-1) <= 1]
+
+        settled = [p for p in neighbours[radius:radius+3] if p is not TV_CARD and p.get('photo')]
+
+        def warm():
+            if (self.closed or self.motion_signature != signature or self.carousel_motion
+                    or self.model.state != State.HOME or not self.avatar.winfo_ismapped()):
+                self.motion_jobs = None
+                return
+            if settled:
+                self.contact_image(settled.pop(), int(layout.portrait_size), '#211e32')
+                self.motion_jobs = self.root.after(25, warm)
+                return
+            while jobs:
+                person, step = jobs.pop(0)
+                key = self.pose_key(person, step)
+                if key not in self.poses:
+                    self.build_pose(key, person, step, layout, width, height)
+                    self.motion_jobs = self.root.after(25, warm)
+                    return
+            self.motion_jobs = None
+
+        if getattr(self, 'motion_jobs', None):
+            self.root.after_cancel(self.motion_jobs)
+        self.motion_jobs = self.root.after(40, warm)
+
+    def pose_key(self, person, step):
+        if person is None:
+            return (None, step)
+        if person is TV_CARD:
+            return ('tv', step)
+        return (person['id'], person['name'], person.get('photo'), step, self.contact_presence(person),
+                self.model.notification_count(person['id']), bool(self.model.pending_callback(person)),
+                bool(self.model.incoming_callback(person)))
+
+    def build_pose(self, key, person, step, layout, width, height):
+        # Draw with the regular card renderer to keep shaped labels, alerts and presence.
+        tag = 'pose-' + str(self.pose_serial)
+        self.pose_serial += 1
+        photos, labels = self.current_photos, self.current_text_images
+        self.current_photos, self.current_text_images = [], []
+        self.preparing_pose = True
+        before = len(self.avatar.find_all())
+        try:
+            slot = 1-step/ZOOM_STEPS
+            self.draw_card(person, slot, -width-layout.offset(slot), height/2, width, height, True, layout)
+            for item in self.avatar.find_all()[before:]:
+                self.avatar.itemconfigure(item, tags=('motion-cache', tag), state='hidden')
+            pose = CardPose(tag, -width, self.current_photos + self.current_text_images)
+        finally:
+            self.preparing_pose = False
+            self.current_photos, self.current_text_images = photos, labels
+        if len(self.poses) >= MAX_POSES:
+            _, old = self.poses.popitem(last=False)
+            self.avatar.delete(old.tag)
+        self.poses[key] = pose
+        return pose
+
+    def move_cards(self, cards, layout, width, height):
+        used = set()
+        for person, slot in sorted(cards, key=lambda card: abs(card[1]), reverse=True):
+            step = round(max(0, 1-abs(slot))*ZOOM_STEPS)
+            key = self.pose_key(person, step)
+            if key in used:
+                key = (*key, 'wrap')
+            used.add(key)
+            pose = self.poses.get(key) or self.build_pose(key, person, step, layout, width, height)
+            self.poses.move_to_end(key)
+            x = width/2 + layout.offset(slot)
+            self.avatar.move(pose.tag, x-pose.x, 0)
+            pose.x = x
+            self.avatar.itemconfigure(pose.tag, state='normal')
+            self.avatar.tag_raise(pose.tag)
+            self.shown_poses.append(pose.tag)
+
+    @property
+    def moving_card(self):
+        return self.carousel_motion or getattr(self, 'preparing_pose', False)
+
     def draw_avatar(self, contact):
         width, height = max(700, self.avatar.winfo_width()), max(120, self.avatar.winfo_height())
         signature = (width, height, self.language, repr(contact)) if self.model.state == State.RINGING else None
@@ -20,7 +121,19 @@ class CarouselView:
             return
         self.ring_signature = signature
         s = getattr(self, 'ui_scale', 1)
-        previous_items = self.avatar.find_all()
+        accelerated = (s == 1.5 and isinstance(self.avatar, tk.Canvas) and self.model.state == State.HOME
+                       and not self.setup_stage)
+        if not hasattr(self, 'poses'):
+            self.poses = OrderedDict()
+            self.pose_serial = 0
+            self.shown_poses = []
+        for tag in self.shown_poses:
+            self.avatar.itemconfigure(tag, state='hidden')
+        self.shown_poses.clear()
+        if self.poses:
+            previous_items = self.avatar.find_withtag('!motion-cache')
+        else:
+            previous_items = self.avatar.find_all()
         if getattr(self, 'scene', None) and not self.setup_stage and self.root.winfo_width() >= 100:
             geometry = (self.root.winfo_width(), self.root.winfo_height(),
                         self.avatar.winfo_rootx()-self.root.winfo_rootx(),
@@ -39,6 +152,16 @@ class CarouselView:
         layout = CarouselLayout.fit(width/s, height/s, len(entries),
                                     (self.model.config or {}).get('carousel_portraits', 3))
         layout = CarouselLayout(layout.slots, layout.portrait_size*s, layout.spacing*s)
+        context = None
+        if accelerated:
+            layout = CarouselLayout(layout.slots, layout.portrait_size*.92, layout.spacing)
+            directory = tuple((p['id'], p.get('photo')) for p in self.model.contacts)
+            context = (layout, width, height, self.language, directory)
+        if context != getattr(self, 'pose_context', None):
+            self.avatar.delete('motion-cache')
+            self.poses.clear()
+            self.motion_signature = None
+            self.pose_context = context
         if self.model.state == State.RINGING:
             if self.ringing_started is None:
                 self.ringing_started = time.monotonic()
@@ -57,12 +180,22 @@ class CarouselView:
             center = len(people)//2
             cards = [(person, float(index-center)) for index, person in enumerate(people) if idle or index == center]
         # Draw the larger cards last so overlapping moving cards remain legible.
-        for person, slot in sorted(cards, key=lambda card: abs(card[1]), reverse=True):
-            self.draw_card(person, slot, center_x, center_y, width, height, idle, layout)
-        if idle:
+        if accelerated and self.carousel_motion:
+            self.motion_signature = None
+            self.move_cards(cards, layout, width, height)
+        else:
+            for person, slot in sorted(cards, key=lambda card: abs(card[1]), reverse=True):
+                self.draw_card(person, slot, center_x, center_y, width, height, idle, layout)
+            if accelerated and not self.carousel_motion and len(entries) >= 2:
+                self.prepare_motion(entries, position, layout, width, height)
+        if accelerated and self.carousel_motion and self.avatar.find_withtag('nav-arrow'):
+            arrows = self.avatar.find_withtag('nav-arrow')
+            previous_items = tuple(item for item in previous_items if item not in arrows)
+            self.avatar.tag_raise('nav-arrow')
+        elif idle:
             color = ACCENT if len(entries) > 1 else '#364258'
-            self.avatar.create_text(26*s, center_y, text='‹', fill=color, font=('Segoe UI', round(52*s)))
-            self.avatar.create_text(width-26*s, center_y, text='›', fill=color, font=('Segoe UI', round(52*s)))
+            self.avatar.create_text(26*s, center_y, text='‹', fill=color, font=('Segoe UI', round(52*s)), tags='nav-arrow')
+            self.avatar.create_text(width-26*s, center_y, text='›', fill=color, font=('Segoe UI', round(52*s)), tags='nav-arrow')
         self.draw_corner_notification(self.model.notification_total if idle and not self.setup_stage else 0)
         # Keep Tk fonts alive until their replacements exist; deleting every
         # item first makes Tk reload expensive fallback fonts on each frame.
@@ -102,7 +235,7 @@ class CarouselView:
         layout = layout or CarouselLayout.fit(width, height, len(self.model.contacts),
                                     (self.model.config or {}).get('carousel_portraits', 3))
         size = min(layout.portrait_size*(.5+.5*focus), max(40, height-(92+STATUS_HEIGHT)*s)) if idle else min((152+88*focus)*s, height - (90-50*focus)*s)
-        x, y = center_x+(layout.offset(slot) if idle else width*.29*slot), center_y-42*s if idle else center_y-12*(1-focus)
+        x, y = center_x+(layout.offset(slot) if idle else width*.29*slot), center_y-(50 if s == 1.5 else 42)*s if idle else center_y-12*(1-focus)
         padding = (12+2*focus)*s
         bottom = y+size/2+padding+44*s*(1 if idle else 1-focus)+(STATUS_HEIGHT*s if idle and person else 0)
         if person is TV_CARD:
@@ -118,7 +251,7 @@ class CarouselView:
                                      outline=border if selected or idle else '#2b3547', width=s*(4 if ringing or idle and selected else 2 if selected else 1),
                                      tags=('ring-card',) if ringing else ('contact-card',))
         # @llr LLR-TERM-UI-026
-        target = idle and selected and not self.carousel_motion and person
+        target = idle and selected and not self.moving_card and person
         if target:
             self.portrait_animation_target = (person['id'], int(size))
         image = self.contact_image(person, int(size), '#211e32' if selected else PANEL)
@@ -144,7 +277,7 @@ class CarouselView:
         # @llr LLR-TERM-UI-015
         if idle or focus < .8:
             text = person['name'] if person else '—'
-            emphasize = idle and selected and not self.carousel_motion
+            emphasize = idle and selected and not self.moving_card
             label_size = round((26 if emphasize else 16)*s)
             # Keep shaped labels reusable while cards resize. The smallest card
             # determines a width that remains inside every moving card; the
@@ -164,7 +297,7 @@ class CarouselView:
             self.avatar.create_image(x, bottom-22*s-(STATUS_HEIGHT*s if idle and person else 0), image=label,
                                      tags=('contact-name', 'contact-name-'+person['id']) if person else ())
         if idle and person:
-            label_width = min(layout.portrait_size*.5, max(40, height-154*s)) if self.carousel_motion else size
+            label_width = min(layout.portrait_size*.5, max(40, height-154*s)) if self.moving_card else size
             self.draw_contact_status(x, bottom, size, padding, selected, available, label_width, presence)
         if ringing:
             phone = self.text_renderer.photo('☎', 'Segoe UI Symbol' if 'Segoe UI Symbol' in self.available_fonts else self.font_family,
@@ -186,7 +319,7 @@ class CarouselView:
         s = getattr(self, 'ui_scale', 1)
         side = max(1, int(size))
         if side not in self.tv_sizes:
-            if len(self.tv_sizes) >= 8:
+            if len(self.tv_sizes) >= ZOOM_STEPS + 1:
                 self.tv_sizes.pop(next(iter(self.tv_sizes)))
             self.tv_sizes[side] = ImageTk.PhotoImage(self.tv_portrait.resize((side, side), Image.Resampling.BILINEAR))
         image = self.tv_sizes[side]
@@ -241,7 +374,7 @@ class CarouselView:
                                      fill=background, outline='', tags=('contact-online' if available else 'contact-offline', 'presence-'+presence))
         self.avatar.create_text(left+16*s, status_y, text={'available': '✓', 'push': '?', 'offline': '×'}[presence], fill=color,
                                 font=(self.font_family, round((20 if selected else 16)*s), 'bold'), tags='contact-status-symbol')
-        font_size = round((23 if selected and not self.carousel_motion else 17)*s)
+        font_size = round((23 if selected and not self.moving_card else 17)*s)
         # Reserve separate icon/text regions. The smallest moving card supplies
         # a stable text width, so shaping stays cached throughout the animation.
         label_width = max(16, int(min(right-left-40*s, (size if label_width is None else label_width)+2*padding-46*s)))
@@ -291,7 +424,7 @@ class CarouselView:
         if contact and contact.get('photo'):
             file = ROOT / 'data' / contact['photo'].lstrip('/')
             try:
-                return self.text_renderer.portrait(file, size, background, fast=bool(self.carousel_motion))
+                return self.text_renderer.portrait(file, size, background, fast=bool(self.moving_card))
             except (tk.TclError, RuntimeError, OSError, ValueError):
                 pass
         return None

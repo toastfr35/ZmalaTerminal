@@ -925,8 +925,8 @@ picture checks rather than assuming protocol support guarantees switching.
 ### HDMI presentation
 
 HDMI desktop resolution is independent of transmitted call resolution. The kiosk
-defaults to 1280×720 near 60 Hz when advertised, avoiding a 4K desktop; the shell
-installer can select 1080p or auto. Plymouth displays the logo/family word cloud;
+prefers 1080p50 when advertised and falls back to 720p near 60 Hz. The shell
+installer also supports explicit modes and automatic selection. Plymouth displays the logo/family word cloud;
 firmware/HDMI negotiation may still produce brief blank screens. Original boot
 files are saved as `*.before-zmala`; rescue consoles remain on other VTs.
 
@@ -957,8 +957,11 @@ Picom uses XRender/VSync with fullscreen composition. Supported Pi 4 Xorg driver
 receive the `msdri3` override in `/etc/X11/xorg.conf.d/21-zmalacall-pi4.conf` to
 permit synchronized page flips; Tk buffering alone did not prevent scanout tearing.
 The override is board/driver-specific. The Xorg 21.1 driver does not implement
-the newer `TearFree` option. Carousel animation uses absolute 60 Hz deadlines,
-skipping missed deadlines; this is not a guaranteed 60 fps rendering rate.
+the newer `TearFree` option. The Full HD carousel prepares nearby card sizes
+while idle and moves cached cards on a 50 Hz schedule. Other layouts keep
+60 Hz scheduling. Slow frames skip missed deadlines. Incoming calls show
+rounded answer and decline buttons. A crossed-out camera indicates missing
+video after the initial wait while audio remains available.
 
 CEC adapter selection prefers connected EDID-bearing outputs, then enabled
 scanout, retaining the current adapter when disconnected for standby wake.

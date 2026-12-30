@@ -53,6 +53,9 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             text = symbol + '  ' + self.text(key).capitalize()
             image = self.text_renderer.photo(text, self.font_family, round(24*s), color, FG, width, True)
             label.configure(text=text, image=image if image else '', font=(self.font_family, round(24*s), 'bold'))
+            if image:
+                # Tk ignores text padding when a label displays an image.
+                label.configure(width=width+round(32*s), height=image.height()+round(18*s))
             label.image = image
 
     def build_ui(self):
@@ -95,7 +98,7 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.subtitle.grid(row=2, column=0, pady=(0, 4))
         self.ringing_controls = tk.Frame(self.home, bg=BG)
         self.ringing_controls_signature = None
-        self.ringing_controls.grid(row=3, column=0, pady=(4, 12))
+        self.ringing_controls.grid(row=3, column=0, pady=(round(6*s), round(38*s)))
         self.ringing_answer = tk.Label(self.ringing_controls, bg=BUTTON_GREEN, fg=FG,
                                        borderwidth=0, padx=round(18*s), pady=round(12*s))
         self.ringing_decline = tk.Label(self.ringing_controls, bg=BUTTON_RED, fg=FG,
@@ -118,12 +121,15 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.video_message_key = 'no_remote_video'
         message = tk.Frame(self.missing_video, bg=BG)
         message.place(relx=.5, rely=.5, anchor='center')
-        camera = tk.Canvas(message, width=144, height=110, bg=BG, highlightthickness=0)
+        side = round(168*s)
+        camera = tk.Canvas(message, width=side, height=side, bg=BG, highlightthickness=0)
         self.video_status_icon = camera
         camera.pack(pady=(0, 25))
-        camera.create_rectangle(18, 25, 91, 85, outline=MUTED, width=5)
-        camera.create_polygon(91, 42, 125, 26, 125, 84, 91, 68, fill=BG, outline=MUTED, width=5)
-        camera.create_line(12, 9, 133, 102, fill=FG, width=6, tags='unavailable')
+        camera.image = self.text_renderer.portrait(ROOT / 'common/assets/camera-off.png', side, BG)
+        camera.create_image(side/2, side/2, image=camera.image, tags='unavailable')
+        camera.create_rectangle(24*s, 54*s, 98*s, 114*s, outline=MUTED, width=5*s, tags='waiting')
+        camera.create_polygon(98*s, 70*s, 136*s, 54*s, 136*s, 114*s, 98*s, 98*s,
+                              fill=BG, outline=MUTED, width=5*s, tags='waiting')
         self.video_message = tk.Label(message, text='', bg=BG, fg=FG)
         self.video_message.pack()
         self.video_reassurance = tk.Label(message, text='', bg=BG, fg=MUTED)
@@ -240,7 +246,11 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             self.video_seen = True
         visible = bool(in_call and self.engine and not active)
         starting = visible and not self.video_seen and time.monotonic()-self.video_started_at < INITIAL_VIDEO_GRACE
+        previous_key = self.video_message_key
         self.video_message_key = 'starting_video' if starting else 'no_remote_video'
+        if visible and (not self.missing_video_visible or previous_key != self.video_message_key):
+            self.fit_text()
+        self.video_status_icon.itemconfigure('waiting', state='normal' if starting else 'hidden')
         self.video_status_icon.itemconfigure('unavailable', state='hidden' if starting else 'normal')
         if visible == self.missing_video_visible:
             return

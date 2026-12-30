@@ -1,7 +1,7 @@
 # @test T-LLT-048
 # @requirements LLR-TERM-NAV-005, LLR-TERM-CONFIG-020, LLR-TERM-MAINT-028, LLR-TERM-UI-014, LLR-TERM-UI-015, LLR-TERM-UI-016, LLR-TERM-UI-017, LLR-TERM-UI-019, LLR-TERM-UI-024, LLR-TERM-HISTORY-016, LLR-TERM-HISTORY-022
 # @environment portable
-# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws. Return to Full HD home and check scaled portraits and cleared ring geometry.
+# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test 50 and 60 Hz deadlines under delayed frames, card reuse and bounded eviction. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws. Return to Full HD home and check scaled portraits and cleared ring geometry.
 # Check three-state contact colours, labels and symbols; expire a six-second live snapshot and confirm push remains callable only while fresh. Change presence at the same configuration version and assert redraws without reconfiguration.
 # Fit two-line status text beside a separate icon at selected/adjacent widths, including animation; force minimum-font overflow and check bounded ellipsis without splitting combining marks.
 # Draw incoming callback flags with controlled label metrics on selected/adjacent cards; check high-contrast banner, flag geometry, retained localized labels and no name/status layout changes.
@@ -203,8 +203,31 @@ class ViewContractTests(unittest.TestCase):
         view.animate_ringing(1e10)
         self.assertEqual(view.portrait_animation_target, (person['id'], 600))
 
+    def test_full_hd_motion_moves_cached_cards_and_bounds_retained_groups(self):
+        from collections import OrderedDict
+        from zmala_terminal.common.ui.carousel import MAX_POSES, TV_CARD, CarouselLayout
+        view = CarouselView()
+        view.avatar = Mock()
+        view.avatar.find_all.return_value = ()
+        view.poses = OrderedDict()
+        view.pose_serial = 0
+        view.shown_poses = []
+        view.current_photos, view.current_text_images = [], []
+        view.draw_card = Mock()
+        layout = CarouselLayout(3, 552, 630)
+        view.move_cards([(TV_CARD, .19)], layout, 1920, 900)
+        view.move_cards([(TV_CARD, .2)], layout, 1920, 900)
+        view.draw_card.assert_called_once()
+        self.assertAlmostEqual(view.avatar.move.call_args.args[1], 6.3)
+        for i in range(MAX_POSES):
+            view.build_pose(('test', i), TV_CARD, 0, layout, 1920, 900)
+        view.avatar.delete.assert_called_once_with('pose-0')
+        self.assertEqual(len(view.poses), MAX_POSES)
+
     def test_absolute_frame_deadlines_skip_missed_frames_without_drift(self):
         motion = CarouselMotion([1, 2, 3], 0, 1, 10)
+        self.assertEqual(motion.next_frame_delay(10.004, 50), 16)
+        self.assertEqual(motion.next_frame_delay(10.045, 50), 15)
         self.assertEqual(motion.progress(9), 0)
         self.assertAlmostEqual(motion.progress(10.275), .5)
         self.assertEqual(motion.progress(11), 1)

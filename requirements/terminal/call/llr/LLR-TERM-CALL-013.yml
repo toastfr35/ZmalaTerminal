@@ -28,7 +28,7 @@ scope: Core
 text: |
   Incoming ringing shall show the caller portrait and animated call feedback. Green
   shall answer and red shall decline immediately. Guidance on the Pi
-  shall show distinct green answer and red decline controls, with check/cross symbols
+  shall show rounded green answer and red decline controls above the bottom edge, with check/cross symbols
   and localized action labels, never a keyboard key.
   Automatic answer shall show its
   configured countdown alongside both controls and remain cancellable until answer starts.

@@ -277,7 +277,6 @@ class ManagementLoop:
         except Exception:
             logging.exception('Terminal tick failed')
             self.notice = 'help'
-        # Match the kiosk's 60 Hz display during motion. Absolute deadlines
-        # avoid drifting as frame rendering and Tk's timers take time.
-        delay = self.carousel_motion.next_frame_delay(time.monotonic()) if self.carousel_motion else TICK_MILLISECONDS
+        hz = 50 if getattr(self, 'ui_scale', 1) == 1.5 else 60
+        delay = self.carousel_motion.next_frame_delay(time.monotonic(), hz) if self.carousel_motion else TICK_MILLISECONDS
         self.root.after(delay, self.tick)
