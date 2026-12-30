@@ -58,6 +58,8 @@ int cards_open(uintptr_t parent, int width, int height) {
     x11 = XOpenDisplay(NULL);
     if (!x11) return 0;
     window = XCreateSimpleWindow(x11, parent, 0, 0, width, height, 0, 0, 0);
+    // Preserve the final frame during X11 exposure until Tk repaints the canvas.
+    XSetWindowBackgroundPixmap(x11, parent, None);
     XSetWindowBackgroundPixmap(x11, window, None);
     XSync(x11, False);
     display = eglGetDisplay((EGLNativeDisplayType)x11);

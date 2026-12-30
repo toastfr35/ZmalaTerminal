@@ -46,6 +46,8 @@ text: |
   shall apply only to its supported driver path. Carousel animation shall use elapsed
   time and target 50 Hz on the Full HD kiosk and 60 Hz otherwise. Use absolute
   deadlines for Tk and swap interval one for optional Full HD GPU motion.
+  At the handoff to the resting canvas, preserve the portrait quality, label
+  sizes and status styling without clearing the canvas between frames.
   Fall back to Tk if acceleration fails or required layers are unavailable.
   Skip missed deadlines. Reuse a bounded set of nearby card sizes during Full HD
   navigation without delaying selection or changing the confirmed contact.
@@ -54,4 +56,5 @@ verification: |
   Check card reuse, cache limits and navigation in both directions.
   Check the television window match and confirm other windows retain composition.
   Exercise GPU layer misses, continuous transforms and failure recovery.
-  Check visible tearing on a Pi separately.
+  Compare resting and cached endpoint rendering. Check the handoff and tearing
+  on a Pi separately.

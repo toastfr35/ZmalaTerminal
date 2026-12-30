@@ -138,6 +138,7 @@ class CarouselView:
         photos, labels = self.current_photos, self.current_text_images
         self.current_photos, self.current_text_images = [], []
         self.preparing_pose = True
+        self.endpoint_pose = step in (0, ZOOM_STEPS)
         before = len(self.avatar.find_all())
         try:
             slot = 1-step/ZOOM_STEPS
@@ -147,6 +148,7 @@ class CarouselView:
             pose = CardPose(tag, -width, self.current_photos + self.current_text_images)
         finally:
             self.preparing_pose = False
+            self.endpoint_pose = False
             self.current_photos, self.current_text_images = photos, labels
         if len(self.poses) >= MAX_POSES:
             _, old = self.poses.popitem(last=False)
@@ -174,6 +176,12 @@ class CarouselView:
     @property
     def moving_card(self):
         return self.carousel_motion or getattr(self, 'preparing_pose', False)
+
+    @property
+    def simplified_pose(self):
+        # Both GPU endpoints must match the resting canvas, including fonts
+        # and portrait filtering. Only intermediate Tk sizes use shortcuts.
+        return self.moving_card and not getattr(self, 'endpoint_pose', False)
 
     def draw_avatar(self, contact):
         width, height = max(700, self.avatar.winfo_width()), max(120, self.avatar.winfo_height())
@@ -267,7 +275,14 @@ class CarouselView:
         if previous_items:
             self.avatar.delete(*previous_items)
         if self.gpu_cards and self.gpu_cards.visible:
-            self.root.after_idle(self.gpu_cards.hide)
+            surface = self.gpu_cards
+            motion = self.carousel_motion
+
+            def reveal_canvas():
+                if self.gpu_cards is surface and self.carousel_motion is motion:
+                    surface.hide()
+
+            self.root.after_idle(reveal_canvas)
         if self.model.state == State.RINGING:
             self.ring_geometry = (center_x, center_y, height)
             self.next_ring_frame = 0
@@ -344,7 +359,7 @@ class CarouselView:
         # @llr LLR-TERM-UI-015
         if idle or focus < .8:
             text = person['name'] if person else '—'
-            emphasize = idle and selected and not self.moving_card
+            emphasize = idle and selected and not self.simplified_pose
             label_size = round((26 if emphasize else 16)*s)
             # Keep shaped labels reusable while cards resize. The smallest card
             # determines a width that remains inside every moving card; the
@@ -364,7 +379,7 @@ class CarouselView:
             self.avatar.create_image(x, bottom-22*s-(STATUS_HEIGHT*s if idle and person else 0), image=label,
                                      tags=('contact-name', 'contact-name-'+person['id']) if person else ())
         if idle and person:
-            label_width = min(layout.portrait_size*.5, max(40, height-154*s)) if self.moving_card else size
+            label_width = min(layout.portrait_size*.5, max(40, height-154*s)) if self.simplified_pose else size
             self.draw_contact_status(x, bottom, size, padding, selected, available, label_width, presence)
         if ringing:
             phone = self.text_renderer.photo('☎', 'Segoe UI Symbol' if 'Segoe UI Symbol' in self.available_fonts else self.font_family,
@@ -441,7 +456,7 @@ class CarouselView:
                                      fill=background, outline='', tags=('contact-online' if available else 'contact-offline', 'presence-'+presence))
         self.avatar.create_text(left+16*s, status_y, text={'available': '✓', 'push': '?', 'offline': '×'}[presence], fill=color,
                                 font=(self.font_family, round((20 if selected else 16)*s), 'bold'), tags='contact-status-symbol')
-        font_size = round((23 if selected and not self.moving_card else 17)*s)
+        font_size = round((23 if selected and not self.simplified_pose else 17)*s)
         # Reserve separate icon/text regions. The smallest moving card supplies
         # a stable text width, so shaping stays cached throughout the animation.
         label_width = max(16, int(min(right-left-40*s, (size if label_width is None else label_width)+2*padding-46*s)))
@@ -491,7 +506,7 @@ class CarouselView:
         if contact and contact.get('photo'):
             file = ROOT / 'data' / contact['photo'].lstrip('/')
             try:
-                return self.text_renderer.portrait(file, size, background, fast=bool(self.moving_card))
+                return self.text_renderer.portrait(file, size, background, fast=bool(self.simplified_pose))
             except (tk.TclError, RuntimeError, OSError, ValueError):
                 pass
         return None
