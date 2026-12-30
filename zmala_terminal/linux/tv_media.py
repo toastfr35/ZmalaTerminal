@@ -302,6 +302,7 @@ def playback_pcm(data, percent):
 
 
 def decode(source, volume_fd=None):
+    started = time.monotonic()
     import av
     import numpy  # noqa: F401 - initialise before playback to avoid a stall on first adjustment
     import tkinter as tk
@@ -311,7 +312,8 @@ def decode(source, volume_fd=None):
     root.overrideredirect(True)
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
     print(f"TV display: {width}x{height}", file=sys.stderr)
-    root.geometry(f"{width}x{height}+0+0")
+    # Prepare the GPU off-screen before audio starts, leaving the channel logo visible.
+    root.geometry(f"{width}x{height}+{width}+0")
     root.configure(bg="black")
     root.update()
     display = VideoDisplay(root)
@@ -349,7 +351,7 @@ def decode(source, volume_fd=None):
             format="mpegts",
             options={
                 "probesize": "1000000",
-                "analyzeduration": "2000000",
+                "analyzeduration": "500000" if source == "pipe:0" else "2000000",
                 "skip_estimate_duration_from_pts": "1",
                 "merge_pmt_versions": "1",
             },
@@ -384,8 +386,13 @@ def decode(source, volume_fd=None):
                                 except BrokenPipeError:
                                     break
                         continue
+                    if stats.previous is None:
+                        root.geometry("+0+0")
+                        root.update_idletasks()
                     display.show(frame)
                     root.update()
+                    if stats.previous is None:
+                        print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
                     stats.present()
                 # DVB recordings may end with video packets after the audio stream drains.
                 if packet.stream.type == "audio" and not packet.size:
@@ -405,13 +412,16 @@ def decode(source, volume_fd=None):
 def live(station, volume_fd=None):
     from zmala_terminal.linux.broadcast import transport
 
-    with transport(station) as stream:
-        args = [sys.executable, "-m", __spec__.name, "play", '"pipe:0"']
-        if volume_fd is not None:
-            args.extend(["", str(volume_fd)])
-        with subprocess.Popen(
-            args, stdin=subprocess.PIPE, pass_fds=() if volume_fd is None else (volume_fd,)
-        ) as player:
+    started = time.monotonic()
+    args = [sys.executable, "-m", __spec__.name, "play", '"pipe:0"']
+    if volume_fd is not None:
+        args.extend(["", str(volume_fd)])
+    # Initialise the player in parallel with DVB lock and programme map lookup.
+    with subprocess.Popen(
+        args, stdin=subprocess.PIPE, pass_fds=() if volume_fd is None else (volume_fd,)
+    ) as player:
+        with transport(station) as stream:
+            print(f"TV tuned in {time.monotonic() - started:.3f}s", file=sys.stderr)
             while player.poll() is None:
                 player.stdin.write(stream.read(65536))
 
