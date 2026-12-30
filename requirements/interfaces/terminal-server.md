@@ -301,3 +301,13 @@ A terminal may include wantLogos, up to ten reported service IDs per request.
 Supporting servers return logos keyed by service ID, with base64 PNG values
 for recognised channel names. Missing entries use the broadcast name.
 Older terminals and servers can omit both fields.
+
+A server may return wantGuide (one reported service ID). The next device
+report may include guide with channel and programmes, a list of up to 1024
+[start, end, title] rows in Unix seconds for current and upcoming programmes
+starting within seven days. Titles are limited to 160 UTF-16 code units.
+An empty list means no listings. This exchange is independent of command
+acknowledgements. Older peers can omit or ignore both optional fields.
+Admin GET /api/television?id=ACCOUNT&guide=SERVICE returns programmes when
+available or null while waiting for the terminal. Scheduling uses the existing
+schedule action and original broadcast times.

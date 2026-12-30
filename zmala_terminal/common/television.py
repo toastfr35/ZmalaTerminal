@@ -43,6 +43,7 @@ class Television:
         self.logos = {}
         self.logo_failures = {}
         self.guide = {}
+        self.guide_request = None
         self.guide_stamp = 0
         self.viewer = None
         self.display_owner = self.previous_output = None
@@ -181,12 +182,25 @@ class Television:
             result=self.state.get("result", ""),
         )
 
+    def guide_report(self, channel):
+        now = time.time()
+        rows = []
+        for start, end, title in sorted(self.guide.get(channel, {}).values()):
+            if now < end <= start + 86400 and 0 < start < min(end, now + 7 * 86400):
+                name = title.encode("utf-16-le")[:320].decode("utf-16-le", "ignore")
+                rows.append([start, end, name])
+                if len(rows) == 1024:
+                    break
+        return {"channel": channel, "programmes": rows}
+
     def sync(self, config):
         if not self.messages.empty():
-            source, command, artwork = self.messages.get()
+            source, command, artwork, channel = self.messages.get()
             if source is config:
                 self.logos.update(artwork)
-                if artwork:
+                if type(channel) is int and any(c["id"] == channel for c in self.channels):
+                    self.guide_request = (source, channel)
+                if artwork or self.guide_request:
                     self.next_sync = 0
             self.syncing = False
             if source is config and command is None and self.state.pop("ack", None):
@@ -209,6 +223,11 @@ class Television:
         self.next_sync = time.time() + 6
         self.syncing = True
         report = json.loads(json.dumps(self.report()))
+        if self.guide_request:
+            source, channel = self.guide_request
+            self.guide_request = None
+            if source is config:
+                report["guide"] = self.guide_report(channel)
 
         requested = {
             str(c["id"]): c["name"]
@@ -223,9 +242,11 @@ class Television:
 
         def exchange():
             artwork = {}
+            channel = None
             try:
                 response = json.loads(config.request("/api/device/television", report))
                 command = response["command"]
+                channel = response.get("wantGuide")
                 logos = response.get("logos", {})
                 if isinstance(logos, dict):
                     artwork = {
@@ -233,7 +254,7 @@ class Television:
                     }
             except (OSError, ValueError, KeyError, RuntimeError):
                 command = {}
-            self.messages.put((config, command, artwork))
+            self.messages.put((config, command, artwork, channel))
 
         threading.Thread(target=exchange, daemon=True).start()
 
