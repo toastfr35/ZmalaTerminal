@@ -308,14 +308,15 @@ def decode(source, volume_fd=None):
     import tkinter as tk
 
     root = tk.Tk()
-    root.withdraw()
     root.title(PLAYBACK_TITLE)
     root.overrideredirect(True)
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
     print(f"TV display: {width}x{height}", file=sys.stderr)
-    root.geometry(f"{width}x{height}+0+0")
+    # Prepare the GPU off-screen before audio starts, leaving the channel logo visible.
+    root.geometry(f"{width}x{height}+{width}+0")
     root.configure(bg="black")
-    display = None
+    root.update()
+    display = VideoDisplay(root)
     volume = PlaybackVolume(root, volume_fd)
     deinterlacer = Deinterlacer()
     from zmala_terminal.linux.action_sounds import hdmi_playback_device
@@ -358,14 +359,8 @@ def decode(source, volume_fd=None):
             for packet in ordered_packets(media.demux(video=0, audio=0)):
                 try:
                     frames = packet.decode()
-                    if frames and packet.stream.type == "video":
-                        if display is None:
-                            # Keep the terminal's tuning artwork visible until video is ready.
-                            root.deiconify()
-                            root.update()
-                            display = VideoDisplay(root)
-                        if display.gpu:
-                            frames = [output for raw in frames for output in deinterlacer.frames(raw)]
+                    if display.gpu and packet.stream.type == "video":
+                        frames = [output for raw in frames for output in deinterlacer.frames(raw)]
                 except av.error.InvalidDataError:
                     continue
                 for frame in frames:
@@ -391,6 +386,9 @@ def decode(source, volume_fd=None):
                                 except BrokenPipeError:
                                     break
                         continue
+                    if stats.previous is None:
+                        root.geometry("+0+0")
+                        root.update_idletasks()
                     display.show(frame)
                     root.update()
                     if stats.previous is None:
@@ -401,8 +399,7 @@ def decode(source, volume_fd=None):
                     close_audio_input(audio)
     finally:
         volume.close()
-        if display is not None:
-            display.close()
+        display.close()
         close_audio_input(audio)
         try:
             audio.wait(timeout=1)
