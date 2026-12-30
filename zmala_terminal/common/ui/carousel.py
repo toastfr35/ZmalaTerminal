@@ -71,7 +71,10 @@ class CarouselView:
         if any(a not in self.gpu_cards.cards or b not in self.gpu_cards.cards for a, b, _ in layers):
             return False
         try:
-            self.gpu_cards.present(layers, layout)
+            keys = [(self.pose_key(p, 0), self.pose_key(p, ZOOM_STEPS))
+                    for p in self.carousel_motion.contacts]
+            empty = (self.pose_key(None, 0), self.pose_key(None, ZOOM_STEPS))
+            self.gpu_cards.animate(self.carousel_motion, keys, layout, empty)
             return True
         except Exception as error:
             self.disable_gpu(error)

@@ -1,7 +1,10 @@
 """Cached Tk card layers presented by GLES during carousel motion only."""
 
 import ctypes as C
+from dataclasses import replace
 from io import BytesIO
+from threading import Event, Thread
+import time
 from pathlib import Path
 
 import cairo
@@ -77,6 +80,9 @@ class CardSurface:
         self.size = width, height
         self.visible = False
         self.cards = {}
+        self.worker = None
+        self.stop = Event()
+        self.failure = None
         if not self.lib.cards_open(self.canvas.winfo_id(), width, height):
             self.lib.cards_close()
             raise RuntimeError("No V3D window surface")
@@ -102,6 +108,7 @@ class CardSurface:
         return texture
 
     def retain(self, keys):
+        self.stop_motion()
         if not self.lib.cards_begin():
             raise RuntimeError("Lost EGL context")
         for key in self.cards.keys() - keys:
@@ -110,6 +117,47 @@ class CardSurface:
 
     def prepare(self, key, pose):
         self.cards[key] = [(self.upload(image), rect) for image, rect in layers(self.canvas, pose)]
+
+    def animate(self, motion, keys, layout, empty):
+        # Only Tk accesses the directory. Publish immutable layer keys and a
+        # copy of the easing curve so a retarget cannot change a frame halfway.
+        if self.failure:
+            raise self.failure
+        self.plan = replace(motion, contacts=keys), layout, empty
+        if self.worker and self.worker.is_alive():
+            return
+        if not self.lib.cards_begin() or not self.lib.cards_release():
+            raise RuntimeError("Could not transfer carousel context")
+        self.stop.clear()
+        worker = Thread(target=self.run, daemon=True, name="carousel")
+        worker.start()
+        self.worker = worker
+        self.visible = True
+
+    def run(self):
+        try:
+            while not self.stop.is_set():
+                motion, layout, empty = self.plan
+                now = time.monotonic()
+                layers = [(*(pair or empty), slot) for pair, slot in motion.frames(now, layout.slots)]
+                if any(a not in self.cards or b not in self.cards for a, b, _ in layers):
+                    break
+                self.present(layers, layout)
+                if motion.progress(now) >= 1:
+                    # A new button press can retarget while swap is blocking.
+                    self.stop.wait(.02)
+                    if motion.started == self.plan[0].started:
+                        break
+        except Exception as error:
+            self.failure = error
+        finally:
+            self.lib.cards_release()
+
+    def stop_motion(self):
+        if self.worker:
+            self.stop.set()
+            self.worker.join()
+            self.worker = None
 
     def present(self, cards, layout):
         if not self.lib.cards_begin():
@@ -127,13 +175,14 @@ class CardSurface:
             draw(*arrow)
         if not self.lib.cards_present():
             raise RuntimeError("Carousel swap failed")
-        self.visible = True
 
     def hide(self):
+        self.stop_motion()
         if self.visible:
             self.lib.cards_hide()
             self.visible = False
 
     def close(self):
+        self.stop_motion()
         self.visible = False
         self.lib.cards_close()

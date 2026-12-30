@@ -234,7 +234,7 @@ class ManagementLoop:
                 self.last_countdown = countdown
                 self.render()
 
-    # @llr LLR-TERM-MAINT-028
+    # @llr LLR-TERM-MAINT-028, LLR-TERM-UI-019
     def tick(self):
         """Pump native callbacks and queued results on Tk's thread before scheduling the next tick."""
         if self.closed:
@@ -283,9 +283,7 @@ class ManagementLoop:
             self.notice = 'help'
         hz = 50 if getattr(self, 'ui_scale', 1) == 1.5 else 60
         delay = self.carousel_motion.next_frame_delay(time.monotonic(), hz) if self.carousel_motion else TICK_MILLISECONDS
-        # A visible EGL surface already blocks for presentation. Leave a short
-        # event-loop gap, without waiting a second time for the next refresh.
-        # @llr LLR-TERM-UI-019
+        # Presentation has its own clock while the GPU worker is active.
         if self.carousel_motion and getattr(self, 'gpu_cards', None) and self.gpu_cards.visible:
-            delay = 3
+            delay = TICK_MILLISECONDS
         self.root.after(delay, self.tick)

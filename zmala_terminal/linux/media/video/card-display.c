@@ -1,4 +1,4 @@
-/* GLES child surface for the moving family cards. All calls run on Tk's thread. */
+/* GLES child surface for the moving family cards. One thread owns EGL at a time. */
 #include <X11/Xlib.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
@@ -97,6 +97,10 @@ int cards_open(uintptr_t parent, int width, int height) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     fprintf(stderr, "Carousel GLES: %s, %dx%d\n", driver, width, height);
     return glGetError() == GL_NO_ERROR;
+}
+
+int cards_release(void) {
+    return eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 }
 
 int cards_begin(void) {

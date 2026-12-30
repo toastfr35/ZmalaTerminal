@@ -153,13 +153,15 @@ class ViewContractTests(unittest.TestCase):
         small, large = (view.pose_key(TV_CARD, i) for i in (0, ZOOM_STEPS))
         surface.cards = {small: []}
         layout = Mock()
+        view.carousel_motion = CarouselMotion([TV_CARD], 0, 1, 10, start_offset=.123)
         cards = [(TV_CARD, .123)]
         self.assertFalse(view.gpu_frame(cards, layout))
-        surface.present.assert_not_called()
+        surface.animate.assert_not_called()
         surface.cards[large] = []
         self.assertTrue(view.gpu_frame(cards, layout))
-        surface.present.assert_called_once_with([(small, large, .123)], layout)
-        surface.present.side_effect = RuntimeError('swap failed')
+        surface.animate.assert_called_once_with(
+            view.carousel_motion, [(small, large)], layout, ((None, 0), (None, ZOOM_STEPS)))
+        surface.animate.side_effect = RuntimeError('swap failed')
         with self.assertLogs(level='WARNING'):
             self.assertFalse(view.gpu_frame(cards, layout))
         surface.close.assert_called_once()
