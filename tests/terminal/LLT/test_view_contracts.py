@@ -1,7 +1,7 @@
 # @test T-LLT-048
 # @requirements LLR-TERM-NAV-005, LLR-TERM-CONFIG-020, LLR-TERM-MAINT-028, LLR-TERM-UI-014, LLR-TERM-UI-015, LLR-TERM-UI-016, LLR-TERM-UI-017, LLR-TERM-UI-019, LLR-TERM-UI-024, LLR-TERM-HISTORY-016, LLR-TERM-HISTORY-022
 # @environment portable
-# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test 50 and 60 Hz deadlines under delayed frames, card reuse and bounded eviction. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws. Return to Full HD home and check scaled portraits and cleared ring geometry.
+# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test 50 and 60 Hz deadlines under delayed frames, card reuse, bounded eviction, partial GPU caches, fractional positions and fallback on presentation errors. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws. Return to Full HD home and check scaled portraits and cleared ring geometry.
 # Check three-state contact colours, labels and symbols; expire a six-second live snapshot and confirm push remains callable only while fresh. Change presence at the same configuration version and assert redraws without reconfiguration.
 # Fit two-line status text beside a separate icon at selected/adjacent widths, including animation; force minimum-font overflow and check bounded ellipsis without splitting combining marks.
 # Draw incoming callback flags with controlled label metrics on selected/adjacent cards; check high-contrast banner, flag geometry, retained localized labels and no name/status layout changes.
@@ -145,6 +145,28 @@ class ViewContractTests(unittest.TestCase):
         self.assertEqual(view.settings_images[-1].height(), 24)
         self.assertTrue(all(not text.endswith('\u0301…') or text.endswith('e\u0301…') for text, size in rendered))
         view.settings_canvas.create_image.assert_called_once()
+
+    def test_gpu_requires_both_sizes_and_releases_failed_renderer(self):
+        from zmala_terminal.common.ui.carousel import TV_CARD, ZOOM_STEPS
+        view = CarouselView()
+        surface = view.gpu_cards = Mock()
+        small, large = (view.pose_key(TV_CARD, i) for i in (0, ZOOM_STEPS))
+        surface.cards = {small: []}
+        layout = Mock()
+        view.carousel_motion = CarouselMotion([TV_CARD], 0, 1, 10, start_offset=.123)
+        cards = [(TV_CARD, .123)]
+        self.assertFalse(view.gpu_frame(cards, layout))
+        surface.animate.assert_not_called()
+        surface.cards[large] = []
+        self.assertTrue(view.gpu_frame(cards, layout))
+        surface.animate.assert_called_once_with(
+            view.carousel_motion, [(small, large)], layout, ((None, 0), (None, ZOOM_STEPS)))
+        surface.animate.side_effect = RuntimeError('swap failed')
+        with self.assertLogs(level='WARNING'):
+            self.assertFalse(view.gpu_frame(cards, layout))
+        surface.close.assert_called_once()
+        self.assertTrue(view.gpu_failed)
+        self.assertIsNone(view.gpu_cards)
 
     def test_carousel_redraw_keeps_badges_labels_and_placeholder_inside_animated_cards(self):
         from zmala_terminal.common.ui import carousel

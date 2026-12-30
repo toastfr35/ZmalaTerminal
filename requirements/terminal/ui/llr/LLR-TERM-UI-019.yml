@@ -31,6 +31,12 @@ references:
   type: file
 - path: zmala_terminal/common/ui/carousel.py
   type: file
+- path: zmala_terminal/common/management.py
+  type: file
+- path: zmala_terminal/linux/gpu_carousel.py
+  type: file
+- path: zmala_terminal/linux/media/video/card-display.c
+  type: file
 reviewed: null
 scope: Core
 text: |
@@ -38,11 +44,14 @@ text: |
   dedicated full-screen television playback window shall request direct
   presentation with the compositor bypassed. The Pi 4 driver override
   shall apply only to its supported driver path. Carousel animation shall use elapsed
-  time and absolute deadlines at 50 Hz on the Full HD kiosk and 60 Hz otherwise.
+  time and target 50 Hz on the Full HD kiosk and 60 Hz otherwise. Use absolute
+  deadlines for Tk and swap interval one for optional Full HD GPU motion.
+  Fall back to Tk if acceleration fails or required layers are unavailable.
   Skip missed deadlines. Reuse a bounded set of nearby card sizes during Full HD
   navigation without delaying selection or changing the confirmed contact.
 verification: |
   Inspect driver configuration, advance animation clocks and measure frame scheduling.
   Check card reuse, cache limits and navigation in both directions.
   Check the television window match and confirm other windows retain composition.
+  Exercise GPU layer misses, continuous transforms and failure recovery.
   Check visible tearing on a Pi separately.

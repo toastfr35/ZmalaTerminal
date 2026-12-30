@@ -924,6 +924,13 @@ picture checks rather than assuming protocol support guarantees switching.
 
 ### HDMI presentation
 
+On a Pi 4 running the 1080p50 kiosk, set `ZMALA_GPU_CAROUSEL=1` in the
+terminal service environment and restart the service to try GPU motion.
+The family carousel scales cached card layers with OpenGL ES on a dedicated
+thread during movement. Tk keeps processing calls and remote input.
+The compositor stays enabled. Tk draws settled cards and handles unavailable
+layers or a missing accelerator. Remove the variable and restart to revert.
+
 HDMI desktop resolution is independent of transmitted call resolution. The kiosk
 prefers 1080p50 when advertised and falls back to 720p near 60 Hz. The shell
 installer also supports explicit modes and automatic selection. Plymouth displays the logo/family word cloud;

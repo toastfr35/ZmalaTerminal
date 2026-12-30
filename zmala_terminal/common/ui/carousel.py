@@ -1,7 +1,10 @@
 """Carousel portraits and notification icons. The controller owns state and renderer lifetime."""
 from collections import OrderedDict
 from dataclasses import dataclass
+import logging
 import math
+import os
+import sys
 import time
 import tkinter as tk
 import unicodedata
@@ -24,6 +27,59 @@ class CardPose:
 
 
 class CarouselView:
+    gpu_cards = None
+    gpu_failed = False
+
+    def close_gpu(self):
+        if self.gpu_cards:
+            self.gpu_cards.close()
+            self.gpu_cards = None
+
+    def disable_gpu(self, error):
+        logging.warning("Carousel using Tk: %s", error)
+        self.gpu_failed = True
+        self.close_gpu()
+
+    def prepare_gpu(self, neighbours, layout, width, height):
+        if self.gpu_failed or sys.platform != 'linux' or os.getenv('ZMALA_GPU_CAROUSEL') != '1':
+            return False
+        # Keep callback flags on the complete Tk renderer.
+        if any(p is not TV_CARD and self.model.incoming_callback(p) for p in neighbours):
+            return False
+        try:
+            from zmala_terminal.linux.gpu_carousel import CardSurface
+            if not self.gpu_cards:
+                self.gpu_cards = CardSurface(self, width, height)
+            if len(self.model.contacts) <= 2:
+                neighbours = [*neighbours, None]
+            jobs = {self.pose_key(person, step): (person, step)
+                    for person in neighbours for step in (0, ZOOM_STEPS)}
+            self.gpu_cards.retain(set(jobs))
+            for key, (person, step) in jobs.items():
+                if key not in self.gpu_cards.cards:
+                    pose = self.poses.get(key) or self.build_pose(key, person, step, layout, width, height)
+                    self.gpu_cards.prepare(key, pose)
+                    return True
+        except Exception as error:
+            self.disable_gpu(error)
+        return False
+
+    def gpu_frame(self, cards, layout):
+        if not self.gpu_cards:
+            return False
+        layers = [(self.pose_key(p, 0), self.pose_key(p, ZOOM_STEPS), slot) for p, slot in cards]
+        if any(a not in self.gpu_cards.cards or b not in self.gpu_cards.cards for a, b, _ in layers):
+            return False
+        try:
+            keys = [(self.pose_key(p, 0), self.pose_key(p, ZOOM_STEPS))
+                    for p in self.carousel_motion.contacts]
+            empty = (self.pose_key(None, 0), self.pose_key(None, ZOOM_STEPS))
+            self.gpu_cards.animate(self.carousel_motion, keys, layout, empty)
+            return True
+        except Exception as error:
+            self.disable_gpu(error)
+            return False
+
     # @llr LLR-TERM-UI-019
     def prepare_motion(self, entries, position, layout, width, height):
         """Build one nearby pose per idle interval. Never queue work during a move."""
@@ -43,9 +99,15 @@ class CarouselView:
                     or self.model.state != State.HOME or not self.avatar.winfo_ismapped()):
                 self.motion_jobs = None
                 return
+            if self.prepare_gpu(neighbours, layout, width, height):
+                self.motion_jobs = self.root.after(12, warm)
+                return
             if settled:
                 self.contact_image(settled.pop(), int(layout.portrait_size), '#211e32')
                 self.motion_jobs = self.root.after(25, warm)
+                return
+            if self.gpu_cards and all(self.pose_key(p, 0) in self.gpu_cards.cards for p in neighbours):
+                self.motion_jobs = None
                 return
             while jobs:
                 person, step = jobs.pop(0)
@@ -158,6 +220,7 @@ class CarouselView:
             directory = tuple((p['id'], p.get('photo')) for p in self.model.contacts)
             context = (layout, width, height, self.language, directory)
         if context != getattr(self, 'pose_context', None):
+            self.close_gpu()
             self.avatar.delete('motion-cache')
             self.poses.clear()
             self.motion_signature = None
@@ -182,6 +245,8 @@ class CarouselView:
         # Draw the larger cards last so overlapping moving cards remain legible.
         if accelerated and self.carousel_motion:
             self.motion_signature = None
+            if self.gpu_frame(cards, layout):
+                return
             self.move_cards(cards, layout, width, height)
         else:
             for person, slot in sorted(cards, key=lambda card: abs(card[1]), reverse=True):
@@ -201,6 +266,8 @@ class CarouselView:
         # item first makes Tk reload expensive fallback fonts on each frame.
         if previous_items:
             self.avatar.delete(*previous_items)
+        if self.gpu_cards and self.gpu_cards.visible:
+            self.root.after_idle(self.gpu_cards.hide)
         if self.model.state == State.RINGING:
             self.ring_geometry = (center_x, center_y, height)
             self.next_ring_frame = 0

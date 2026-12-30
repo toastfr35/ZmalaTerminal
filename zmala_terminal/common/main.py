@@ -199,6 +199,7 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
             self.television.tv.stop()
             if self.television.power:
                 self.television.power.__exit__(None,None,None)
+        self.close_gpu()
         self.portrait_animation.close()
         if getattr(self, 'action_sounds', None):
             self.action_sounds.close()
