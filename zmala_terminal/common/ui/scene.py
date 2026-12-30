@@ -111,7 +111,9 @@ class Scene:
             y = widget.winfo_rooty() - app.root.winfo_rooty()
             button = widget in (app.ringing_answer, app.ringing_decline)
             if button:
-                self.canvas.create_rectangle(x, y, x + w, y + h, fill=widget.cget("bg"), outline="")
+                button_image = app.icon_renderer.rounded_button(w, h, widget.cget("bg"), None)
+                self.images.append(button_image)
+                self.canvas.create_image(x, y, image=button_image, anchor="nw")
             image = getattr(widget, "image", None)
             if image:
                 photo = image if button else transparent(widget, image)

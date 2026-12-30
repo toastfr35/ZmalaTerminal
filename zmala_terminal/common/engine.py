@@ -52,6 +52,13 @@ class Engine(LinphoneAPI):
             raise
 
     def start_core(self, config):
+        # @llr LLR-TERM-VIDEO-012
+        # The native static camera source accepts JPEG, including for the local inset.
+        set_picture = getattr(self.dll, 'linphone_core_set_static_picture', None)
+        if set_picture is not None:
+            set_picture.argtypes = [P, S]
+            set_picture.restype = I
+            set_picture(self.core, encoded(ROOT / 'common/assets/camera-off.jpg'))
         if self.core_start(self.core) != 0:
             raise RuntimeError('Liblinphone could not start')
         if config.get('sip'):

@@ -107,14 +107,14 @@ class CarouselMotion:
         self.direction = direction
         self.started = now
 
-    def next_frame_delay(self, now):
-        """Keep a 60 Hz cadence without accumulating draw/timer overhead.
+    def next_frame_delay(self, now, hz=60):
+        """Keep the display cadence without accumulating draw/timer overhead.
 
         Skip missed deadlines rather than scheduling a burst of catch-up
         frames that would starve Tk's idle redraws and input handling.
         """
         elapsed = max(0.0, now - self.started)
-        deadline = self.started + (math.floor(elapsed * 60) + 1) / 60
+        deadline = self.started + (math.floor(elapsed * hz) + 1) / hz
         return max(1, math.ceil((deadline - now) * 1000 - 1e-6))
 
     def frames(self, now, slots=3):

@@ -1,7 +1,7 @@
 # @test T-LLT-053
 # @requirements LLR-TERM-SETUP-027, LLR-TERM-SETUP-029, LLR-TERM-SETUP-032, LLR-TERM-NET-005, LLR-TERM-UI-015, LLR-TERM-UI-023, LLR-TERM-UI-024, LLR-TERM-UI-025, LLR-TERM-CALL-013, LLR-TERM-CALL-014, LLR-TERM-VIDEO-012, LLR-TERM-POWER-017
 # @environment portable
-# @plan Verify only non-green server states have text. Check Pi green/check answer and red/cross decline cues, Windows keyboard hints, countdown preservation, shaped-text colours and hiding outside ringing. Use recording Tk widgets and controlled font/image metrics to exercise the display controller across call, setup and modal states. Verify persistent video handles, self-view geometry, an eight-second neutral first-video wait, its exact warning boundary, first-frame/stall behaviour, reset for a new call, localized text bounds, setup error visibility and modal precedence. Independently vary Wi-Fi, registration freshness, remote health and USB power and assert icon values/positions and cached redraws without opening a display or media devices.
+# @plan Verify only non-green server states have text. Check Pi green/check answer and red/cross decline cues, Windows keyboard hints, countdown preservation, shaped-text colours and hiding outside ringing. Use recording Tk widgets and controlled font/image metrics to exercise the display controller across call, setup and modal states. Verify persistent video handles, self-view geometry, an eight-second neutral first-video wait, its exact warning boundary and the camera-off artwork, first-frame/stall behaviour, reset for a new call, localized text bounds, setup error visibility and modal precedence. Independently vary Wi-Fi, registration freshness, remote health and USB power and assert icon values/positions and cached redraws without opening a display or media devices.
 # @pass Each state must select its specified surface and labels, preserve native surfaces and keep text bounded; drawing-command checks do not establish physical font quality or HDMI behavior.
 
 from types import SimpleNamespace
@@ -39,6 +39,7 @@ def fixture():
     v.setup_stage = None; v.language = 'fr'; v.font_family = 'Sans'; v.closed = False
     v.status_width = 246; v.layout_signature = None; v.missing_video_visible = False
     v.video_started_at = None; v.video_seen = False; v.video_message_key = 'no_remote_video'
+    v.carousel_motion = None
     v.ringing_controls_signature = None
     v.engine = Mock(registered=True); v.engine.incoming_video_active.return_value = True
     v.text_renderer = Mock(); v.text_renderer.photo.return_value = Mock(height=lambda: 30)
@@ -97,6 +98,8 @@ class DisplayStateTests(unittest.TestCase):
                 patch.object(display.tk, 'Canvas', side_effect=lambda *a, **k: widget(**k)), \
                 patch.object(display.tk, 'Label', side_effect=lambda *a, **k: widget(**k)):
             v.build_ui()
+        self.assertEqual(v.text_renderer.portrait.call_args.args[0].name, 'camera-off.png')
+        self.assertTrue(v.text_renderer.portrait.call_args.args[0].is_file())
         self.assertEqual(v.status_width, 338)
         self.assertIsNot(v.video, v.local_video)
         v.video.winfo_id.assert_called_once(); v.local_video.winfo_id.assert_called_once()
@@ -206,7 +209,7 @@ class DisplayStateTests(unittest.TestCase):
             self.assertEqual(positions, {'remote-battery': 0, 'remote-status': 36, 'network-status': 78, 'connection-label': 246})
 
     def test_missing_video_preserves_inset_and_does_not_stop_media(self):
-        v = fixture(); v.model.state = State.IN_CALL
+        v = fixture(); v.fit_text = Mock(); v.model.state = State.IN_CALL
         v.engine.incoming_video_active.return_value = False
         v.update_video_message()
         self.assertTrue(v.missing_video_visible)
@@ -221,7 +224,7 @@ class DisplayStateTests(unittest.TestCase):
 
     @patch.object(display.time, 'monotonic')
     def test_first_video_has_neutral_grace_then_warning_without_extending_on_redraw(self, clock):
-        v = fixture(); v.model.state = State.IN_CALL
+        v = fixture(); v.fit_text = Mock(); v.model.state = State.IN_CALL
         v.engine.incoming_video_active.return_value = False
         clock.return_value = 100; v.update_video_message()
         self.assertEqual(v.video_message_key, 'starting_video')
@@ -241,7 +244,7 @@ class DisplayStateTests(unittest.TestCase):
 
     @patch.object(display.time, 'monotonic')
     def test_first_frame_ends_startup_grace_and_a_later_loss_is_not_disguised(self, clock):
-        v = fixture(); v.model.state = State.IN_CALL
+        v = fixture(); v.fit_text = Mock(); v.model.state = State.IN_CALL
         v.engine.incoming_video_active.return_value = False
         clock.return_value = 100; v.update_video_message()
         self.assertEqual(v.video_message_key, 'starting_video')

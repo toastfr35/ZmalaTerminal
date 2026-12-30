@@ -36,7 +36,7 @@ scope: Core
 text: |
   When no shared call photo is covering the video views, before the first decoded remote frame, the terminal call view shall show a
   neutral video-starting message and an unslashed camera icon for up to eight
-  seconds. If no frame arrives by that deadline, it shall show missing-video
+  seconds. If no frame arrives by that deadline, it shall show a camera-off image and localized missing-video
   feedback. Once a frame has appeared, four seconds without a decoded remote
   frame or negotiated receive-video disablement shall show missing-video
   feedback without restarting the initial grace period. Audio and outgoing
