@@ -244,6 +244,8 @@ class ManagementLoop:
                 self.shared_photo.tick(self)
             self.iterate_scanner()
             self.drain_messages()
+            if getattr(self, 'television', None):
+                self.television.tick()
             self.tick_ringtone(time.monotonic())
             self.tick_tv_setup()
             self.tick_settings_updates()

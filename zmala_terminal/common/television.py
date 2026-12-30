@@ -1,0 +1,293 @@
+"""Television state and single-tuner scheduling. Only the Tk thread mutates state."""
+
+import json
+import os
+from pathlib import Path
+import queue
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+from zmala_terminal.common.json_storage import write_json
+
+
+def read(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return default
+
+
+def detected():
+    return Path("/dev/dvb/adapter0/frontend0").exists() and any(
+        file.read_text().strip() == "2040" for file in Path("/sys/bus/usb/devices").glob("*/idVendor")
+    )
+
+
+# @llr LLR-TERM-CONFIG-019
+class Television:
+    def __init__(self, root):
+        self.root = root
+        root.mkdir(exist_ok=True, parents=True)
+        self.path = root / "tv.json"
+        self.state = read(self.path, {})
+        if "enabled" not in self.state:
+            self.state["enabled"] = detected()
+            self.save()
+        self.channels = read(root / "channels.json", [])
+        self.guide = {}
+        self.guide_stamp = 0
+        self.process = None
+        self.task = None
+        self.wanted = None
+        self.pending_scan = self.state.get("scan", self.enabled and not self.channels)
+        self.next_guide = self.next_sync = 0
+        self.messages = queue.Queue()
+        self.syncing = False
+        self.error = ""
+        self.active = None
+
+    @property
+    def enabled(self):
+        return self.state["enabled"]
+
+    @property
+    def recordings(self):
+        return self.state.setdefault("recordings", [])
+
+    @property
+    def visible(self):
+        selected = self.state.get("visible")
+        return [c for c in self.channels if selected is None or c["id"] in selected]
+
+    def reset(self):
+        self.stop()
+        self.wanted = None
+        self.pending_scan = detected()
+        self.state = dict(enabled=self.pending_scan, scan=self.pending_scan, recordings=self.recordings)
+        self.save()
+
+    def save(self):
+        write_json(self.path, self.state)
+        self.next_sync = 0
+
+    def station(self, sid):
+        return next(c for c in self.channels if c["id"] == sid)
+
+    def file(self, item):
+        return self.root / (item["id"] + ".ts")
+
+    def schedule(self, sid, start, end, title, identity=None):
+        self.station(sid)
+        if end <= max(time.time(), start) or len(self.recordings) >= 256:
+            raise ValueError("Check recording time or library capacity")
+        if any(
+            start < r["end"] and end > r["start"]
+            for r in self.recordings
+            if r["state"] in ("scheduled", "recording")
+        ):
+            raise ValueError("Recording conflict")
+        self.recordings.append(
+            dict(
+                id=identity or uuid.uuid4().hex,
+                channel=sid,
+                start=start,
+                end=end,
+                title=title[:120],
+                state="scheduled",
+            )
+        )
+        self.recordings.sort(key=lambda r: r["start"])
+        self.save()
+
+    def remove(self, item, cancel):
+        if cancel != (item["state"] in ("scheduled", "recording")):
+            raise ValueError("Recording status changed")
+        if item is self.active or self.wanted == ("play", str(self.file(item))):
+            self.stop()
+            self.wanted = None
+        self.file(item).unlink(missing_ok=True)
+        self.recordings.remove(item)
+        self.save()
+
+    def apply(self, command):
+        action = command["action"]
+        if action == "enable":
+            self.state["enabled"] = command["enabled"]
+            if self.enabled and not self.channels:
+                self.pending_scan = True
+            if not self.enabled:
+                self.wanted = None
+        elif action == "scan":
+            self.pending_scan = True
+        elif action == "select":
+            self.state["visible"] = command["visible"]
+            if self.wanted and self.wanted[0] == "watch" and self.wanted[1] not in self.visible:
+                self.wanted = None
+        elif action == "schedule":
+            self.schedule(
+                command["channel"],
+                command["start"],
+                command["end"],
+                command["title"],
+                uuid.UUID(command["id"]).hex,
+            )
+        elif action in ("cancel", "delete"):
+            item = next(r for r in self.recordings if r["id"] == command["recording"])
+            self.remove(item, action == "cancel")
+        else:
+            raise ValueError("Unknown TV command")
+        self.state["scan"] = self.pending_scan
+        self.save()
+
+    def status(self):
+        if self.task == "scan":
+            return "Scanning"
+        if self.pending_scan:
+            return "Scan queued"
+        return self.state.get("result_scan", f"{len(self.channels)} channels")
+
+    def report(self):
+        selected = self.visible
+        return dict(
+            enabled=self.enabled,
+            scan=self.status(),
+            recordings=self.recordings,
+            channels=[dict(id=c["id"], name=c["name"][:120], visible=c in selected) for c in self.channels],
+            ack=self.state.get("ack"),
+            result=self.state.get("result", ""),
+        )
+
+    def sync(self, config):
+        if not self.messages.empty():
+            source, command = self.messages.get()
+            self.syncing = False
+            if source is config and command is None and self.state.pop("ack", None):
+                self.save()
+            if (
+                source is config
+                and command
+                and command.get("id")
+                and command["id"] != self.state.get("ack")
+            ):
+                try:
+                    self.apply(command)
+                    result = "Applied"
+                except (ValueError, StopIteration, OSError, KeyError) as error:
+                    result = str(error)[:120] or "Unavailable"
+                self.state.update(ack=command["id"], result=result)
+                self.save()
+        if self.syncing or not config or time.time() < self.next_sync:
+            return
+        self.next_sync = time.time() + 6
+        self.syncing = True
+        report = json.loads(json.dumps(self.report()))
+
+        def exchange():
+            try:
+                command = json.loads(config.request("/api/device/television", report))["command"]
+            except (OSError, ValueError, KeyError, RuntimeError):
+                command = {}
+            self.messages.put((config, command))
+
+        threading.Thread(target=exchange, daemon=True).start()
+
+    def stop(self):
+        if self.process:
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+                self.process.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+            except ProcessLookupError:
+                pass
+        self.process = self.task = self.active = self.running = None
+
+    def start(self, action, data, output=None):
+        args = [sys.executable, "-m", "zmala_terminal.linux.tv_media", action, json.dumps(data)]
+        if output:
+            args.append(str(output))
+        self.process = subprocess.Popen(args, start_new_session=True)
+        self.task = action
+        self.running = (action, data)
+
+    def refresh(self):
+        path = self.root / "guide.json"
+        if path.exists() and path.stat().st_mtime != self.guide_stamp:
+            self.guide_stamp = path.stat().st_mtime
+            for sid, start, end, title in read(path, []):
+                self.guide.setdefault(sid, {})[start] = (start, end, title)
+
+    def tick(self, config, available):
+        now = time.time()
+        self.sync(config)
+        self.refresh()
+        done = self.process and self.process.poll() is not None
+        if self.task == "scan" and done:
+            found = read(self.root / "scan.json", [])
+            if found and self.process.returncode == 0:
+                self.channels = found
+                write_json(self.root / "channels.json", found)
+                self.state["result_scan"] = f"{len(found)} channels"
+                self.next_guide = 0
+            else:
+                self.state["result_scan"] = "No channels found"
+            self.pending_scan = self.state["scan"] = False
+            self.stop()
+            self.save()
+        if self.task == "capture":
+            item = self.active
+            if not done and now < item["end"]:
+                return
+            self.stop()
+            path = self.file(item)
+            item["state"] = "recorded" if path.exists() and path.stat().st_size > 0 else "failed"
+            if done:
+                self.error = "Recording interrupted"
+            self.save()
+        for item in self.recordings:
+            if item["state"] not in ("scheduled", "recording") or item["start"] > now:
+                continue
+            self.stop()
+            path = self.file(item)
+            if now >= item["end"] or path.exists() or shutil.disk_usage(self.root).free < 536870912:
+                item["state"] = "recorded" if path.exists() and path.stat().st_size else "failed"
+            else:
+                try:
+                    station = self.station(item["channel"])
+                except StopIteration:
+                    item["state"] = "failed"
+                else:
+                    self.start("capture", station, path)
+                    self.active = item
+                    self.wanted = None
+                    item["state"] = "recording"
+            self.save()
+            return
+        target = self.wanted if available and self.enabled else None
+        if self.task in ("watch", "play"):
+            if done and self.running == target:
+                self.wanted = target = None
+                self.error = "Playback ended"
+            if self.running == target:
+                return
+            self.stop()
+        if self.task == "scan":
+            return
+        if self.task == "guide" and (done or target or self.pending_scan or not self.enabled):
+            if not done:
+                self.next_guide = now + 10
+            self.stop()
+        if self.pending_scan and not target:
+            self.start("scan", None, self.root / "scan.json")
+        elif target:
+            self.start(*target)
+        elif self.enabled and self.channels and now > self.next_guide and not self.task:
+            self.next_guide = now + 1800
+            station = self.channels[0]
+            self.start("guide", station, self.root / "guide.json")

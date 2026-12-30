@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -210,6 +210,40 @@ class LocalSettingsTests(unittest.TestCase):
         draft.move(1);self.assertEqual(draft.options[draft.index],'de')
         self.assertEqual(LANGUAGES['ar']['native'],'العربية الفصحى')
         self.assertEqual(LANGUAGES['zh-Hans']['native'],'普通话')
+
+
+class TelevisionTests(unittest.TestCase):
+    def test_detect_select_and_schedule(self):
+        from zmala_terminal.common.television import Television
+        with tempfile.TemporaryDirectory() as directory, patch('zmala_terminal.common.television.detected',return_value=True):
+            tv = Television(Path(directory))
+            self.assertTrue(tv.enabled and tv.pending_scan)
+            tv.channels = [dict(id=i,name=str(i)) for i in (1,2)]
+            tv.apply(dict(action='select',visible=[2]))
+            self.assertEqual([s['id'] for s in tv.visible],[2])
+            tv.schedule(2,2100000000,2100001000,'Show')
+            with self.assertRaises(ValueError):
+                tv.schedule(1,2100000500,2100001500,'Overlap')
+            restored = Television(Path(directory))
+            self.assertEqual(restored.recordings,tv.recordings)
+            restored.apply(dict(action='cancel',recording=restored.recordings[0]['id']))
+            self.assertFalse(restored.recordings)
+            restored.apply(dict(action='enable',enabled=False))
+            self.assertFalse(Television(Path(directory)).enabled)
+
+    def test_resume_live_after_call(self):
+        from zmala_terminal.common.television import Television
+        with tempfile.TemporaryDirectory() as directory, patch('zmala_terminal.common.television.detected',return_value=True):
+            tv = Television(Path(directory))
+            tv.pending_scan = False
+            tv.wanted = ('watch',dict(id=1))
+            tv.running = tv.wanted
+            tv.task = 'watch'
+            tv.start = Mock()
+            tv.tick(None,False)
+            self.assertIsNone(tv.task)
+            tv.tick(None,True)
+            tv.start.assert_called_once_with('watch',dict(id=1))
 
 
 if __name__ == '__main__':
