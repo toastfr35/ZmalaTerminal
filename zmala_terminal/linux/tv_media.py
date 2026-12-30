@@ -1,5 +1,7 @@
 """Isolate tuning, transport capture and decoding from the call process."""
 
+from collections import deque
+import ctypes
 import json
 from pathlib import Path
 import shutil
@@ -8,13 +10,14 @@ import sys
 import time
 
 from zmala_terminal.common.json_storage import write_json
-from zmala_terminal.linux.broadcast import guide, scan, transport
 
 RESERVE = 512 * 1024 * 1024
 
 
 # @llr LLR-TERM-CONFIG-019
 def capture(station, destination):
+    from zmala_terminal.linux.broadcast import transport
+
     with transport(station) as stream:
         with destination.open("xb") as output:
             while shutil.disk_usage(destination.parent).free > RESERVE:
@@ -39,19 +42,169 @@ class GrowingStream:
         return chunk
 
 
+class VideoDisplay:
+    """Keep decoded planes at their original resolution until display."""
+
+    def __init__(self, root):
+        self.root = root
+        self.gpu = None
+        self.screen = None
+        try:
+            lib = ctypes.CDLL(str(Path(__file__).parent / "media/video/libzmala_tv.so"))
+        except OSError:
+            return
+        lib.tv_open.argtypes = [ctypes.c_size_t]
+        lib.tv_frame.argtypes = [ctypes.c_int] * 3 + [ctypes.c_void_p, ctypes.c_int] * 3
+        lib.tv_close.restype = None
+        if lib.tv_open(root.winfo_id()):
+            self.gpu = lib
+        else:
+            lib.tv_close()
+
+    def close(self):
+        if self.gpu:
+            self.gpu.tv_close()
+            self.gpu = None
+
+    def show(self, frame):
+        if self.gpu:
+            if frame.format.name != "yuv420p":
+                frame = frame.reformat(format="yuv420p")
+            planes = [value for plane in frame.planes for value in (plane.buffer_ptr, plane.line_size)]
+            hd = frame.colorspace == 1 or (frame.colorspace == 2 and frame.height > 576)
+            if self.gpu.tv_frame(frame.width, frame.height, hd, *planes):
+                return
+            self.close()
+        import tkinter as tk
+        from PIL import ImageTk
+
+        if self.screen is None:
+            self.screen = tk.Label(self.root, bg="black", borderwidth=0)
+            self.screen.pack(fill="both", expand=True)
+        width, height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        image = ImageTk.PhotoImage(frame.reformat(width, height, "rgb24").to_image())
+        self.screen.configure(image=image)
+        self.screen.image = image
+
+
+class Deinterlacer:
+    """Filter interlaced material at source size before the GPU scales it."""
+
+    def __init__(self):
+        self.graph = None
+        self.format = None
+
+    def frames(self, frame):
+        import av
+
+        if not frame.interlaced_frame or frame.pts is None:
+            self.graph = None
+            return (frame,)
+        signature = (frame.width, frame.height, frame.format.name, frame.time_base)
+        if not self.graph or self.format != signature:
+            graph = av.filter.Graph()
+            source = graph.add_buffer(template=frame)
+            mode = "send_field" if frame.height <= 576 else "send_frame"
+            filter_node = graph.add("bwdif", f"mode={mode}:parity=auto")
+            sink = graph.add("buffersink")
+            source.link_to(filter_node)
+            filter_node.link_to(sink)
+            graph.configure()
+            self.graph = graph
+            self.format = signature
+        self.graph.push(frame)
+        output = []
+        while True:
+            try:
+                output.append(self.graph.pull())
+            except av.error.BlockingIOError:
+                return output
+
+
+def render_time():
+    """Linux DRM reports cumulative nanoseconds for each client and engine."""
+    for entry in Path("/proc/self/fdinfo").glob("*"):
+        try:
+            lines = entry.read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if line.startswith("drm-engine-render:"):
+                try:
+                    return int(line.split()[1]) / 1e9
+                except (IndexError, ValueError):
+                    return None
+    return None
+
+
+class PlaybackStats:
+    def __init__(self):
+        self.previous = None
+        self.shown = self.late = 0
+
+    def present(self):
+        now = time.monotonic()
+        self.shown += 1
+        if self.previous and now - self.previous[0] < 15:
+            return
+        cpu = time.process_time()
+        gpu = render_time()
+        if self.previous:
+            start, old_cpu, old_gpu = self.previous
+            elapsed = now - start
+            load = "unavailable"
+            if gpu is not None and old_gpu is not None and gpu >= old_gpu:
+                load = f"{100 * (gpu - old_gpu) / elapsed:.1f}%"
+            print(
+                f"TV playback: {self.shown / elapsed:.2f} fps, {self.late} late drops, "
+                f"player CPU {100 * (cpu - old_cpu) / elapsed:.1f}%, GPU render {load}",
+                file=sys.stderr,
+            )
+        self.previous = (now, cpu, gpu)
+        self.shown = self.late = 0
+
+
+AUDIO_LEAD = 0.2
+
+
+def ordered_packets(packets):
+    """Buffer compressed DVB packets, preserving decode order within each stream."""
+    audio, video = deque(), deque()
+    for packet in packets:
+        (audio if packet.stream.type == "audio" else video).append(packet)
+        # Bound the queue even if a stream disappears or loses its timestamps.
+        while audio and video:
+            a, v = audio[0], video[0]
+            audio_first = a.pts is None or (
+                v.dts is not None and float(a.pts * a.time_base) - AUDIO_LEAD <= float(v.dts * v.time_base)
+            )
+            yield (audio if audio_first else video).popleft()
+        for queue in (audio, video):
+            if len(queue) > 100:
+                yield queue.popleft()
+    yield from audio
+    yield from video
+
+
+def close_audio_input(audio):
+    try:
+        audio.stdin.close()
+    except BrokenPipeError:
+        pass
+
+
 def decode(source):
     import av
     import tkinter as tk
-    from PIL import ImageTk
 
     root = tk.Tk()
     root.overrideredirect(True)
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
     root.geometry(f"{width}x{height}+0+0")
     root.configure(bg="black")
-    screen = tk.Label(root, bg="black", borderwidth=0)
-    screen.pack(fill="both", expand=True)
     root.update()
+    display = VideoDisplay(root)
+    deinterlacer = Deinterlacer()
     from zmala_terminal.linux.action_sounds import hdmi_playback_device
 
     audio = subprocess.Popen(
@@ -60,6 +213,9 @@ def decode(source):
             "-q",
             "-D",
             hdmi_playback_device() or "default",
+            "--buffer-time=400000",
+            "--period-time=20000",
+            f"--start-delay={int(AUDIO_LEAD * 1000000)}",
             "-t",
             "raw",
             "-f",
@@ -72,17 +228,40 @@ def decode(source):
         stdin=subprocess.PIPE,
     )
     resample = av.AudioResampler(format="s16", layout="stereo", rate=48000)
+    stats = PlaybackStats()
     first = None
     try:
+        # Playback never seeks. Avoid scanning the tail of partial DVB recordings.
         with av.open(
-            source, format="mpegts", options={"probesize": "1000000", "analyzeduration": "2000000"}
+            source,
+            format="mpegts",
+            options={
+                "probesize": "1000000",
+                "analyzeduration": "2000000",
+                "skip_estimate_duration_from_pts": "1",
+                "merge_pmt_versions": "1",
+            },
         ) as media:
-            for packet in media.demux(video=0, audio=0):
+            for packet in ordered_packets(media.demux(video=0, audio=0)):
                 try:
                     frames = packet.decode()
+                    if display.gpu and packet.stream.type == "video":
+                        frames = [output for raw in frames for output in deinterlacer.frames(raw)]
                 except av.error.InvalidDataError:
                     continue
                 for frame in frames:
+                    is_audio = isinstance(frame, av.AudioFrame)
+                    if frame.time is not None:
+                        timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
+                        now = time.monotonic()
+                        if first is None or abs(first + timestamp - now) > 2:
+                            first = now - timestamp
+                        delay = first + timestamp - now
+                        if not is_audio and delay < -0.15:
+                            stats.late += 1
+                            continue
+                        if delay > 0:
+                            time.sleep(delay)
                     if isinstance(frame, av.AudioFrame):
                         if audio.poll() is None:
                             for chunk in resample.resample(frame):
@@ -91,26 +270,26 @@ def decode(source):
                                 except BrokenPipeError:
                                     break
                         continue
-                    if frame.time is not None:
-                        now = time.monotonic()
-                        if first is None or abs(first + frame.time - now) > 2:
-                            first = now - frame.time
-                        delay = first + frame.time - now
-                        if delay < -0.15:
-                            continue
-                        if delay > 0:
-                            time.sleep(delay)
-                    image = ImageTk.PhotoImage(frame.reformat(width, height, "rgb24").to_image())
-                    screen.configure(image=image)
-                    screen.image = image
+                    display.show(frame)
                     root.update()
+                    stats.present()
+                # DVB recordings may end with video packets after the audio stream drains.
+                if packet.stream.type == "audio" and not packet.size:
+                    close_audio_input(audio)
     finally:
-        audio.terminate()
-        audio.wait()
+        display.close()
+        close_audio_input(audio)
+        try:
+            audio.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            audio.kill()
+            audio.wait()
         root.destroy()
 
 
 def live(station):
+    from zmala_terminal.linux.broadcast import transport
+
     with transport(station) as stream:
         with subprocess.Popen(
             [sys.executable, "-m", __spec__.name, "play", '"pipe:0"'], stdin=subprocess.PIPE
@@ -120,6 +299,8 @@ def live(station):
 
 
 def main(action, value, output=None):
+    from zmala_terminal.linux.broadcast import guide, scan
+
     data = json.loads(value)
     if action == "scan":
 
