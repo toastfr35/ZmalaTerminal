@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -230,6 +230,21 @@ class TelevisionTests(unittest.TestCase):
             self.assertFalse(restored.recordings)
             restored.apply(dict(action='enable',enabled=False))
             self.assertFalse(Television(Path(directory)).enabled)
+
+    def test_watch_during_scan_preserves_tuner_and_can_be_dismissed(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.tv = Mock(task='scan', visible=[dict(id=1)], wanted=None, active=None)
+        view.channel, view.choice, view.page = 1, 0, 'channels'
+        for dismiss in (view.select, view.back):
+            view.dialog = ('watch', 'guide')
+            view.select()
+            self.assertEqual(view.dialog, ('dismiss',))
+            dismiss()
+            self.assertFalse(view.dialog)
+            self.assertIsNone(view.tv.wanted)
+            self.assertEqual(view.page, 'channels')
+            view.tv.stop.assert_not_called()
 
     def test_resume_live_after_call(self):
         from zmala_terminal.common.television import Television
