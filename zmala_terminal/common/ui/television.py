@@ -44,6 +44,8 @@ TEXT = {
     "scan_tv": ("Scan channels", "Rechercher les chaînes"),
     "view_tv": ("TV viewing", "Télévision"),
     "Scanning": ("Scanning…", "Recherche…"),
+    "recording_busy": ("Recording in progress", "Enregistrement en cours"),
+    "until": ("until", "jusqu’à"),
     "tuner_busy": ("Channel scan in progress", "Recherche des chaînes en cours"),
     "try_after_scan": (
         "Choose Watch again when the scan finishes.",
@@ -194,8 +196,9 @@ class TelevisionView:
                     self.choice = 0
                     self.dialog = ("dismiss",)
                     return
-                if self.tv.active:
-                    self.tv.error = "recording"
+                if self.tv.active and self.tv.active["channel"] != self.channel:
+                    self.choice = 0
+                    self.dialog = ("busy",)
                     return
                 self.tv.wanted = ("watch", self.tv.station(self.channel))
                 self.go("live")
@@ -274,6 +277,8 @@ class TelevisionView:
             self.dialog = ()
         if not tv.enabled:
             self.go("home")
+        if self.dialog == ("busy",) and not tv.active:
+            self.dialog = ()
         if self.page == "guide" and not any(c["id"] == self.channel for c in tv.visible):
             self.go("channels")
         if self.page == "live" and not tv.wanted:
@@ -440,7 +445,19 @@ class TelevisionView:
     def popup(self):
         x, y = self.w / 2, self.h / 2
         self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
-        if self.dialog == ("dismiss",):
+        if self.dialog == ("busy",):
+            item = self.tv.active
+            name = self.tv.station(item["channel"])["name"]
+            self.fit(x, y - 0.19 * self.h, self.text("recording_busy"), 0.74 * self.w)
+            self.fit(x, y - 0.125 * self.h, item["title"], 0.74 * self.w)
+            self.fit(
+                x,
+                y - 0.055 * self.h,
+                f"{name}  ·  {self.text('until')} {stamp(item['end'])}",
+                0.74 * self.w,
+            )
+            y += 0.055 * self.h
+        elif self.dialog == ("dismiss",):
             self.fit(x, y - 0.19 * self.h, self.text("tuner_busy"), 0.74 * self.w)
             self.fit(x, y - 0.125 * self.h, self.text("try_after_scan"), 0.74 * self.w)
             self.label((x, y - 0.055 * self.h), self.text(self.tv.status()), (25, "#71ddba"))
@@ -453,7 +470,7 @@ class TelevisionView:
             self.tile(
                 (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
             )
-            self.fit(cx, y, self.text(key), 0.31 * self.w)
+            self.fit(cx, y, self.text("dismiss" if key == "busy" else key), 0.31 * self.w)
         self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
         self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
 

@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -267,6 +267,41 @@ class TelevisionTests(unittest.TestCase):
             self.assertIsNone(view.tv.wanted)
             self.assertEqual(view.page, 'channels')
             view.tv.stop.assert_not_called()
+
+    def test_watch_during_capture_uses_separate_reader(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.common.ui.television import TelevisionView
+        with tempfile.TemporaryDirectory() as directory:
+            tv = Television(Path(directory))
+            tv.state['enabled'] = True
+            tv.channels = [dict(id=1, name='One'), dict(id=2, name='Two')]
+            tv.task = 'capture'
+            tv.active = dict(channel=1, id='sample', end=4102444800)
+            tv.file(tv.active).write_bytes(b'packets')
+            tv.process = Mock()
+            tv.process.poll.return_value = None
+            tv.worker = Mock()
+            tv.worker.return_value.poll.return_value = None
+            tv.terminate = Mock()
+            view = TelevisionView.__new__(TelevisionView)
+            view.tv, view.page, view.choice = tv, 'channels', 0
+            view.channel, view.dialog = 2, ('watch', 'guide')
+            view.select()
+            self.assertEqual(view.dialog, ('busy',))
+            self.assertIsNone(tv.wanted)
+            view.channel, view.dialog = 1, ('watch', 'guide')
+            view.select()
+            tv.tick(None, True)
+            tv.worker.assert_called_once_with('follow', str(tv.file(tv.active)))
+            tv.tick(None, False)
+            self.assertIsNone(tv.viewer)
+            tv.tick(None, True)
+            self.assertEqual(tv.worker.call_count, 2)
+            tv.wanted = None
+            tv.tick(None, True)
+            self.assertIsNone(tv.viewer)
+            self.assertEqual(tv.task, 'capture')
+            self.assertNotIn(unittest.mock.call(tv.process), tv.terminate.call_args_list)
 
     def test_resume_live_after_call(self):
         from zmala_terminal.common.television import Television

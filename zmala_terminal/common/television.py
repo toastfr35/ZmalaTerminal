@@ -43,6 +43,7 @@ class Television:
         self.logo_failures = {}
         self.guide = {}
         self.guide_stamp = 0
+        self.viewer = None
         self.process = None
         self.task = None
         self.wanted = None
@@ -109,8 +110,14 @@ class Television:
     def remove(self, item, cancel):
         if cancel != (item["state"] in ("scheduled", "recording")):
             raise ValueError("Recording status changed")
-        if item is self.active or self.wanted == ("play", str(self.file(item))):
+        if item is self.active:
             self.stop()
+        elif self.wanted == ("play", str(self.file(item))):
+            if self.active:
+                self.terminate(self.viewer)
+                self.viewer = None
+            else:
+                self.stop()
             self.wanted = None
         self.file(item).unlink(missing_ok=True)
         self.recordings.remove(item)
@@ -221,23 +228,54 @@ class Television:
 
         threading.Thread(target=exchange, daemon=True).start()
 
-    def stop(self):
-        if self.process:
+    @staticmethod
+    def terminate(process):
+        if process:
             try:
-                os.killpg(self.process.pid, signal.SIGTERM)
-                self.process.wait(timeout=0.5)
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
-                os.killpg(self.process.pid, signal.SIGKILL)
-                self.process.wait()
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
             except ProcessLookupError:
                 pass
+
+    def stop(self):
+        self.terminate(self.viewer)
+        self.viewer = None
+        self.terminate(self.process)
         self.process = self.task = self.active = self.running = None
 
-    def start(self, action, data, output=None):
+    @staticmethod
+    def worker(action, data, output=None):
         args = [sys.executable, "-m", "zmala_terminal.linux.tv_media", action, json.dumps(data)]
         if output:
             args.append(str(output))
-        self.process = subprocess.Popen(args, start_new_session=True)
+        return subprocess.Popen(args, start_new_session=True)
+
+    def follow_capture(self, available):
+        if not available or not self.enabled or not self.wanted:
+            self.terminate(self.viewer)
+            self.viewer = None
+            return
+        if self.viewer:
+            if self.viewer.poll() is not None:
+                self.terminate(self.viewer)
+                self.viewer = self.wanted = None
+                self.error = "Playback ended"
+            return
+        action, target = self.wanted
+        if action == "watch" and target["id"] == self.active["channel"]:
+            path = self.file(self.active)
+            if path.exists() and path.stat().st_size:
+                self.viewer = self.worker("follow", str(path))
+        elif action == "play":
+            self.viewer = self.worker(action, target)
+        else:
+            self.wanted = None
+
+    def start(self, action, data, output=None):
+        self.process = self.worker(action, data, output)
         self.task = action
         self.running = (action, data)
 
@@ -268,6 +306,7 @@ class Television:
         if self.task == "capture":
             item = self.active
             if not done and now < item["end"]:
+                self.follow_capture(available)
                 return
             self.stop()
             path = self.file(item)
@@ -290,7 +329,8 @@ class Television:
                 else:
                     self.start("capture", station, path)
                     self.active = item
-                    self.wanted = None
+                    if self.wanted != ("watch", station):
+                        self.wanted = None
                     item["state"] = "recording"
             self.save()
             return
