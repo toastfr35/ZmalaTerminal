@@ -49,7 +49,9 @@ text: |
   A combined terminal with a detected Hauppauge tuner shall enable TV during
   first setup. Support a local and remote viewing switch and channel scan,
   administrator channel selection, timed recording and remote cancellation
-  and deletion. Reserve 512 MiB of data storage. Scheduled captures take
+  and deletion. Return only the requested reported service's current and
+  upcoming seven-day listings on demand, up to 1024 entries per exchange.
+  Reserve 512 MiB of data storage. Scheduled captures take
   priority over live viewing. Watch on the recording channel shall follow
   the growing recording near live without retuning. Leaving playback shall
   preserve capture. For another channel show the recording and end time.

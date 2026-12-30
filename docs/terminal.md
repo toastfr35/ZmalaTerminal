@@ -1784,6 +1784,13 @@ catalog uses “Melody” for the previously misnamed ringtone. The library is l
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
 
+### Remote recording guide
+
+An enrolled terminal supplies the current and upcoming seven-day listings
+for a channel when an administrator selects it on the server. The terminal
+uses cached tuner data, so browsing does not interrupt viewing or recording.
+The available time span depends on the broadcaster and the last guide refresh.
+
 ### Optional TV preview on Windows
 
 Run `python -m tests.support.terminal.tv_preview` from the checkout with the Windows

@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify on-demand seven-day programme reports and HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -213,6 +213,29 @@ class LocalSettingsTests(unittest.TestCase):
 
 
 class TelevisionTests(unittest.TestCase):
+    def test_on_demand_guide_is_channel_scoped_and_bounded(self):
+        from zmala_terminal.common.television import Television
+        with tempfile.TemporaryDirectory() as directory, patch('zmala_terminal.common.television.time.time', return_value=100):
+            tv = Television(Path(directory))
+            tv.channels = [{'id': 5, 'name': 'Five'}]
+            limit = 100 + 7 * 86400
+            tv.guide = {5: {10: (10, 100, 'Past'), 130: (130, 200, 'Next'),
+                            80: (80, 130, 'Now'), limit: (limit, limit+60, 'Later')},
+                        6: {90: (90, 120, 'Other')}}
+            self.assertNotIn('guide', tv.report())
+            config = Mock()
+            config.request.return_value = '{"command":null}'
+            tv.messages.put((config, None, {}, 5))
+            with patch('zmala_terminal.common.television.threading.Thread') as thread:
+                tv.sync(config)
+                thread.call_args.kwargs['target']()
+            self.assertEqual(config.request.call_args.args[1]['guide'],
+                             {'channel': 5, 'programmes': [[80, 130, 'Now'], [130, 200, 'Next']]})
+            tv.guide[5] = {i: (i, i+60, 'x'*200) for i in range(110, 1200)}
+            rows = tv.guide_report(5)['programmes']
+            self.assertEqual(len(rows), 1024)
+            self.assertEqual(len(rows[0][2]), 160)
+
     def test_detect_select_and_schedule(self):
         from zmala_terminal.common.television import Television
         with tempfile.TemporaryDirectory() as directory, patch('zmala_terminal.common.television.detected',return_value=True):
