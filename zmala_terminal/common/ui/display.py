@@ -72,7 +72,7 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.connectivity = tk.Canvas(self.top, width=self.status_width, height=60, bg=BG, highlightthickness=0)
         self.connectivity.grid(row=0, column=2, sticky='e')
         self.call_name = tk.Label(self.top, text='', bg=BG, fg=FG, borderwidth=0)
-        self.title = tk.Label(self.root, text='Who would you like to call?', font=('Segoe UI', 32, 'bold'), bg=BG, fg=FG)
+        self.title = tk.Label(self.root, text='', font=('Segoe UI', 32, 'bold'), bg=BG, fg=FG)
         self.title.pack(pady=(16, 8))
         self.setup_feedback_label = tk.Label(self.root, bg=BG, fg=RED, borderwidth=0)
         self.body = tk.Frame(self.root, bg=BG)

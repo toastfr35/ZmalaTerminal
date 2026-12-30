@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -230,6 +230,28 @@ class TelevisionTests(unittest.TestCase):
             self.assertFalse(restored.recordings)
             restored.apply(dict(action='enable',enabled=False))
             self.assertFalse(Television(Path(directory)).enabled)
+
+    def test_television_home_before_server_configuration_arrives(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.draw = Mock()
+        view.tv = Mock(enabled=True)
+        view.app = Mock(configuration=object(), setup_stage=None)
+        view.app.model.config = None
+        view.app.update_client.locked = False
+        view.show_startup()
+        view.draw.assert_called_once()
+        view.app.root.update_idletasks.assert_called_once()
+        view.draw.reset_mock()
+        view.tv.enabled = False
+        view.show_startup()
+        view.tv.enabled = True
+        view.app.setup_stage = 'wifi'
+        view.show_startup()
+        view.app.setup_stage = None
+        view.app.update_client.locked = True
+        view.show_startup()
+        view.draw.assert_not_called()
 
     def test_watch_during_scan_preserves_tuner_and_can_be_dismissed(self):
         from zmala_terminal.common.ui.television import TelevisionView
