@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, tuning artwork, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -362,6 +362,49 @@ class TelevisionTests(unittest.TestCase):
             self.assertIsNone(tv.viewer)
             self.assertEqual(tv.task, 'capture')
             self.assertNotIn(unittest.mock.call(tv.process), tv.terminate.call_args_list)
+
+    def test_live_arrows_wrap_visible_channels_and_keep_hdmi_mode(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.common.ui.television import TelevisionView
+        with tempfile.TemporaryDirectory() as directory:
+            tv = Television(Path(directory))
+            tv.state.update(enabled=True, visible=[1, 3, 4])
+            tv.channels = [dict(id=i, name=str(i)) for i in range(1, 5)]
+            tv.task, tv.process = 'watch', Mock()
+            tv.process.poll.return_value = None
+            tv.running = tv.wanted = ('watch', tv.channels[0])
+            tv.terminate, tv.worker = Mock(), Mock()
+            tv.worker.return_value.poll.return_value = None
+            view = TelevisionView.__new__(TelevisionView)
+            view.app = Mock()
+            view.app.model.state = State.HOME
+            view.tv, view.dialog, view.page = tv, (), 'live'
+            view.tick = lambda force: tv.tick(None, True)
+            for key, target in [('right', 3), ('right', 4), ('right', 1), ('left', 4)]:
+                old = tv.process
+                self.assertTrue(view.press(key))
+                self.assertEqual(view.channel, target)
+                self.assertEqual(tv.running, ('watch', tv.station(target)))
+                tv.terminate.assert_called_with(old, keep_display=True)
+            tv.active = dict(channel=4)
+            view.change_channel(1)
+            self.assertEqual(tv.wanted, ('watch', tv.station(4)))
+            tv.active = None
+            tv.wanted = ('play', 'file.ts')
+            view.change_channel(-1)
+            self.assertEqual(tv.wanted, ('play', 'file.ts'))
+
+    def test_tuning_logo_or_name(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.w, view.h = 1280, 720
+        view.logo, view.fit = Mock(return_value=True), Mock()
+        view.draw_tuning('ITV1')
+        self.assertEqual(view.logo.call_args.args[:3], ('ITV1', 640, 360))
+        view.fit.assert_not_called()
+        view.logo.return_value = False
+        view.draw_tuning('ITV1')
+        self.assertEqual(view.fit.call_args.args[:3], (640, 360, 'ITV1'))
 
     def test_resume_live_after_call(self):
         from zmala_terminal.common.television import Television

@@ -59,6 +59,10 @@ text: |
   During upscaling, sharpen luma according to local contrast and constrain
   the result to the local range. Leave chroma unsharpened.
   Preserve a software display fallback and report playback timing in the log.
+  During live TV, left and right shall select the previous and next visible
+  channels in guide order with wraparound. Preserve volume control priority,
+  active recordings and recorded playback. During tuning show the selected
+  logo or channel name on a dark background until video starts.
   Remember TV programme volume separately from USB call volume. Mute at
   zero and preserve navigation sounds and the recorded stream.
   Release playback for incoming calls and return
@@ -97,6 +101,8 @@ text: |
 verification: |
   Exercise local and server controls, library persistence, conflicts, interrupted
   calls and recovery, same-channel viewing and different-channel conflicts.
+  Test both directions across hidden channels and list boundaries, logo and
+  name fallback, volume priority and recording protection.
   Check actual DVB tuning, guide and HDMI playback on a Pi. Compare output
   frame rate, late frames, player CPU and available render engine activity
   on the same sample. Verify playback without the accelerated library.

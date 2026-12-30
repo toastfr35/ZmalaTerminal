@@ -302,19 +302,20 @@ def playback_pcm(data, percent):
 
 
 def decode(source, volume_fd=None):
+    started = time.monotonic()
     import av
     import numpy  # noqa: F401 - initialise before playback to avoid a stall on first adjustment
     import tkinter as tk
 
     root = tk.Tk()
+    root.withdraw()
     root.title(PLAYBACK_TITLE)
     root.overrideredirect(True)
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
     print(f"TV display: {width}x{height}", file=sys.stderr)
     root.geometry(f"{width}x{height}+0+0")
     root.configure(bg="black")
-    root.update()
-    display = VideoDisplay(root)
+    display = None
     volume = PlaybackVolume(root, volume_fd)
     deinterlacer = Deinterlacer()
     from zmala_terminal.linux.action_sounds import hdmi_playback_device
@@ -349,7 +350,7 @@ def decode(source, volume_fd=None):
             format="mpegts",
             options={
                 "probesize": "1000000",
-                "analyzeduration": "2000000",
+                "analyzeduration": "500000" if source == "pipe:0" else "2000000",
                 "skip_estimate_duration_from_pts": "1",
                 "merge_pmt_versions": "1",
             },
@@ -357,8 +358,14 @@ def decode(source, volume_fd=None):
             for packet in ordered_packets(media.demux(video=0, audio=0)):
                 try:
                     frames = packet.decode()
-                    if display.gpu and packet.stream.type == "video":
-                        frames = [output for raw in frames for output in deinterlacer.frames(raw)]
+                    if frames and packet.stream.type == "video":
+                        if display is None:
+                            # Keep the terminal's tuning artwork visible until video is ready.
+                            root.deiconify()
+                            root.update()
+                            display = VideoDisplay(root)
+                        if display.gpu:
+                            frames = [output for raw in frames for output in deinterlacer.frames(raw)]
                 except av.error.InvalidDataError:
                     continue
                 for frame in frames:
@@ -386,13 +393,16 @@ def decode(source, volume_fd=None):
                         continue
                     display.show(frame)
                     root.update()
+                    if stats.previous is None:
+                        print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
                     stats.present()
                 # DVB recordings may end with video packets after the audio stream drains.
                 if packet.stream.type == "audio" and not packet.size:
                     close_audio_input(audio)
     finally:
         volume.close()
-        display.close()
+        if display is not None:
+            display.close()
         close_audio_input(audio)
         try:
             audio.wait(timeout=1)
@@ -405,13 +415,16 @@ def decode(source, volume_fd=None):
 def live(station, volume_fd=None):
     from zmala_terminal.linux.broadcast import transport
 
-    with transport(station) as stream:
-        args = [sys.executable, "-m", __spec__.name, "play", '"pipe:0"']
-        if volume_fd is not None:
-            args.extend(["", str(volume_fd)])
-        with subprocess.Popen(
-            args, stdin=subprocess.PIPE, pass_fds=() if volume_fd is None else (volume_fd,)
-        ) as player:
+    started = time.monotonic()
+    args = [sys.executable, "-m", __spec__.name, "play", '"pipe:0"']
+    if volume_fd is not None:
+        args.extend(["", str(volume_fd)])
+    # Initialise the player in parallel with DVB lock and programme map lookup.
+    with subprocess.Popen(
+        args, stdin=subprocess.PIPE, pass_fds=() if volume_fd is None else (volume_fd,)
+    ) as player:
+        with transport(station) as stream:
+            print(f"TV tuned in {time.monotonic() - started:.3f}s", file=sys.stderr)
             while player.poll() is None:
                 player.stdin.write(stream.read(65536))
 

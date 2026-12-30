@@ -233,7 +233,7 @@ class Television:
 
         threading.Thread(target=exchange, daemon=True).start()
 
-    def terminate(self, process):
+    def terminate(self, process, *, keep_display=False):
         if process:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -245,7 +245,7 @@ class Television:
                 pass
             finally:
                 if process is self.display_owner:
-                    self.restore_display()
+                    self.restore_display(keep_display=keep_display)
 
     @property
     def volume(self):
@@ -267,14 +267,16 @@ class Television:
         self.volume_file.seek(0)
         self.volume_file.write(bytes([self.volume | (128 if self.volume_visible else 0)]))
 
-    def restore_display(self):
+    def restore_display(self, *, keep_display=False):
         from zmala_terminal.linux.tv_media import restore_output
 
         if self.volume_file:
             self.volume_file.close()
             self.volume_file = None
-        restore_output(self.previous_output)
-        self.display_owner = self.previous_output = None
+        self.display_owner = None
+        if not keep_display:
+            restore_output(self.previous_output)
+            self.previous_output = None
 
     def stop(self):
         self.terminate(self.viewer)
@@ -291,7 +293,8 @@ class Television:
         from zmala_terminal.linux.tv_media import prepare_output
 
         # Keep restoration in the controller. Playback workers can be killed on a call.
-        self.previous_output = prepare_output()
+        if self.previous_output is None:
+            self.previous_output = prepare_output()
         try:
             self.volume_file = tempfile.TemporaryFile(buffering=0)
             self.write_volume()
@@ -391,6 +394,10 @@ class Television:
                 self.wanted = target = None
                 self.error = "Playback ended"
             if self.running == target:
+                return
+            if self.task == "watch" and target and target[0] == "watch":
+                self.terminate(self.process, keep_display=True)
+                self.start(*target)
                 return
             self.stop()
         if self.task == "scan":

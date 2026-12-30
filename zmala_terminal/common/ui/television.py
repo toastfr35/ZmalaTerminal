@@ -165,6 +165,8 @@ class TelevisionView:
             step = 1 if button == "right" else -1
             if self.dialog:
                 self.choice = (self.choice + step) % len(self.dialog)
+            elif self.page == "live":
+                self.change_channel(step)
             elif self.rows():
                 self.index = (self.index + step) % len(self.rows())
         elif button == "green":
@@ -175,6 +177,19 @@ class TelevisionView:
                 self.dialog = ()
         self.tick(force=True)
         return True
+
+    def change_channel(self, step):
+        tv = self.tv
+        if not tv.wanted or tv.wanted[0] != "watch" or tv.active or tv.task == "scan":
+            return
+        stations = tv.visible
+        current = tv.wanted[1]["id"]
+        for index, station in enumerate(stations):
+            if station["id"] == current:
+                target = stations[(index + step) % len(stations)]
+                self.channel = target["id"]
+                tv.wanted = ("watch", target)
+                return
 
     def send_power(self, action):
         from zmala_terminal.linux.tv_power import hdmi_commands
@@ -319,7 +334,11 @@ class TelevisionView:
         tk.Misc.lift(self.canvas)
         self.canvas.delete("all")
         self.images.clear()
-        if self.page in ("power", "live"):
+        if self.page == "live":
+            if self.tv.wanted and self.tv.wanted[0] == "watch":
+                self.draw_tuning(self.tv.wanted[1]["name"])
+            return
+        if self.page == "power":
             return
         if not self.art:
             self.art = {key: Image.open(ART / (key + ".png")).convert("RGBA") for key in MENU}
@@ -481,6 +500,11 @@ class TelevisionView:
         if not shown or self.page != "channels":
             heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
             self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
+
+    def draw_tuning(self, name):
+        x, y = self.w / 2, self.h / 2
+        if not self.logo(name, x, y, self.w * 0.32, self.h * 0.23):
+            self.fit(x, y, name, self.w * 0.75)
 
     def logo(self, name, x, y, width, height):
         if name not in self.tv.logos:
