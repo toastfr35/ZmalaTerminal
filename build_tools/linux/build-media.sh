@@ -11,6 +11,8 @@ cc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror -fPIC -shared -pthread \
   $(pkg-config --cflags --libs libavcodec libavutil) \
   -lmediastreamer2 -lortp -lbctoolbox -lm
 printf 'Built %s\n' "$source_dir/libzmala_video.so"
+cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
+  "$source_dir/tv-display.c" -o "$source_dir/libzmala_tv.so" -lEGL -lGLESv2
 audio_dir="$task_root/zmala_terminal/linux/media/audio"
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
   "$audio_dir/echo-rate.c" -o "$audio_dir/libzmala_speech_audio.so" \

@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -267,6 +267,20 @@ class TelevisionTests(unittest.TestCase):
             self.assertIsNone(view.tv.wanted)
             self.assertEqual(view.page, 'channels')
             view.tv.stop.assert_not_called()
+
+    def test_playback_metrics_use_deltas_and_handle_missing_gpu(self):
+        from zmala_terminal.linux import tv_media
+        stats = tv_media.PlaybackStats()
+        with patch.object(tv_media.time, 'monotonic', side_effect=[1, 16, 31]), \
+             patch.object(tv_media.time, 'process_time', side_effect=[2, 5, 11]), \
+             patch.object(tv_media, 'render_time', side_effect=[1, 2.5, None]), \
+             patch('builtins.print') as log:
+            stats.present()
+            stats.shown, stats.late = 749, 4
+            stats.present()
+            self.assertIn('50.00 fps, 4 late drops, player CPU 20.0%, GPU render 10.0%', log.call_args.args[0])
+            stats.present()
+            self.assertIn('0 late drops, player CPU 40.0%, GPU render unavailable', log.call_args.args[0])
 
     def test_watch_during_capture_uses_separate_reader(self):
         from zmala_terminal.common.television import Television
