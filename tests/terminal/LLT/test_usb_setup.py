@@ -67,6 +67,7 @@ class UsbSetupTests(unittest.TestCase):
     def test_missing_camera_blocks_scanner_before_pairing(self):
         flow = ProvisioningFlow(); flow.callbacks = CallbackController()
         flow.closed, flow.setup_stage, flow.scanner = False, 'wifi', None
+        flow.enrollment = Mock(value={})
         flow.needs_c20 = Mock(return_value=True)
         flow.needs_pairing = Mock(return_value=False)
         flow.make_scanner = Mock()

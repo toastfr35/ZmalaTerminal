@@ -152,9 +152,12 @@ class Enrollment:
     def save(self):
         write_json(self.path, self.value)
 
-    def reset(self, wifi=None, language=None):
+    def reset(self, wifi=None, language=None, *, reset_server=False):
         wifi = wifi or (self.value or {}).get('wifi_cleanup') or (self.value or {}).get('wifi', {})
+        reset_server = reset_server or (self.value or {}).get('server_cleanup')
         self.value = {'version': 1}
+        if reset_server:
+            self.value['server_cleanup'] = True
         if language:
             self.value['language'] = language
         cleanup = {key: wifi[key] for key in ('windows_profile', 'linux_profile', 'linux_uuid') if wifi.get(key)}
@@ -164,6 +167,7 @@ class Enrollment:
 
     def cleanup_done(self):
         self.value.pop('wifi_cleanup', None)
+        self.value.pop('server_cleanup', None)
         self.save()
 
     def set_wifi(self, wifi):

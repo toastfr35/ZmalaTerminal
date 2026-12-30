@@ -1,17 +1,28 @@
 # @test T-LLT-140
 # @requirements LLR-TERM-CONFIG-025
 # @environment portable
-# @plan Check the exact activation command, credential validation, conditional Settings card and phone and call status tracking.
+# @plan Check the exact activation, deactivation and reset commands, credential validation, conditional Settings card and phone and call status tracking.
 # @pass Ordinary terminals retain their settings and only explicit evidence records each type of successful check.
 import unittest
 from unittest.mock import patch
 
 from zmala_terminal.common.local_settings import SettingsDraft
 from zmala_terminal.common.provisioning import validate_bootstrap
-from zmala_terminal.common.server_activation import activation_available, ACTIVATION_QR
+from zmala_terminal.common.server_activation import activation_available, ACTIVATION_QR, stop_local_server
 
 
 class ServerActivationTest(unittest.TestCase):
+    def test_only_reset_requests_local_password_removal(self):
+        with patch('zmala_terminal.common.server_activation.subprocess.run') as run:
+            stop_local_server()
+            run.assert_not_called()
+            with patch('pathlib.Path.is_file', return_value=True):
+                stop_local_server()
+                self.assertEqual(run.call_args.args[0][-1], 'deactivate')
+                stop_local_server(reset=True)
+                self.assertEqual(run.call_args.args[0][-1], 'reset')
+                self.assertTrue(run.call_args.kwargs['check'])
+
     def test_card_only_on_activated_appliance(self):
         self.assertNotIn('server_configuration', SettingsDraft().fields_order)
         fields = SettingsDraft(server_active=True).fields_order

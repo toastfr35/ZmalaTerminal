@@ -37,10 +37,16 @@ text: |
   preserve other profiles, server accounts and unrelated Bluetooth device bonds.
   Setup shall require fresh remote pairing and the remote button test again;
   the previous bond shall not be reused after reset or reboot.
+  On combined images, confirmed reset shall stop and deactivate the built-in
+  server and clear only its local administrator password. Retry interrupted
+  cleanup before accepting a QR. External servers shall remain unchanged.
+  After network setup the terminal shall require a fresh server QR, including
+  on a previously activated combined appliance and after a restart.
   Interrupted bond removal shall resume before setup accepts pairing; a failed
   removal shall not be reported as complete.
 verification: |
   Reset a populated profile beside another profile. Deliver late results and check
   deletion boundaries. Check that the terminal remote's host bond and pairing
   service identity are removed while unrelated Bluetooth bonds remain. Reboot
-  after reset and verify that setup requires fresh pairing and button verification.
+  after interrupted local password cleanup, verify retry and verify that setup requires fresh pairing, button verification
+  and server QR selection even with the local activation marker present.

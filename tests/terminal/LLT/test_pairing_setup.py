@@ -41,6 +41,7 @@ class PairingSetupTests(unittest.TestCase):
     def test_unpaired_first_run_does_not_open_camera(self):
         flow = ProvisioningFlow(); flow.callbacks = CallbackController()
         flow.closed, flow.setup_stage, flow.scanner = False, 'wifi', None
+        flow.enrollment = Mock(value={})
         flow.needs_pairing = Mock(return_value=True)
         flow.needs_c20 = Mock(return_value=False)
         flow.make_scanner = Mock()
