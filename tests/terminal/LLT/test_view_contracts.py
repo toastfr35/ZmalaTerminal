@@ -1,7 +1,7 @@
 # @test T-LLT-048
 # @requirements LLR-TERM-NAV-005, LLR-TERM-CONFIG-020, LLR-TERM-MAINT-028, LLR-TERM-UI-014, LLR-TERM-UI-015, LLR-TERM-UI-016, LLR-TERM-UI-017, LLR-TERM-UI-019, LLR-TERM-UI-024, LLR-TERM-HISTORY-016, LLR-TERM-HISTORY-022
 # @environment portable
-# @plan Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws.
+# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws.
 # Check three-state contact colours, labels and symbols; expire a six-second live snapshot and confirm push remains callable only while fresh. Change presence at the same configuration version and assert redraws without reconfiguration.
 # Fit two-line status text beside a separate icon at selected/adjacent widths, including animation; force minimum-font overflow and check bounded ellipsis without splitting combining marks.
 # Draw incoming callback flags with controlled label metrics on selected/adjacent cards; check high-contrast banner, flag geometry, retained localized labels and no name/status layout changes.
@@ -32,6 +32,27 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class ViewContractTests(unittest.TestCase):
+    def test_scene_reserves_video_and_keeps_unread_badge(self):
+        from zmala_terminal.common.ui.scene import Scene, State
+        app = Mock(closed=False, setup_stage=None, corner_notification_state=4)
+        app.root.winfo_width.return_value = 1280
+        app.root.winfo_height.return_value = 720
+        app.model.state = State.HOME
+        with patch('zmala_terminal.common.ui.scene.tk.Canvas'), patch('tkinter.Misc.lift'):
+            scene = Scene(app)
+            scene.background = Mock()
+            scene.header = Mock()
+            scene.labels = Mock()
+            scene.refresh()
+            scene.background.assert_called_once_with(scene.canvas, 1280, 720)
+            scene.header.assert_called_once_with(scene.canvas, 1280, scene.images)
+            self.assertIs(scene.canvas.create_image.call_args.kwargs['image'], app.corner_badge_image)
+            app.model.state = State.IN_CALL
+            app.corner_notification_state = 0
+            scene.refresh()
+            self.assertEqual(scene.canvas.place.call_args.kwargs['height'], 72)
+            scene.labels.assert_called_with((app.call_name,))
+
     def test_same_revision_presence_change_redraws_without_reconfiguring(self):
         import copy
         from zmala_terminal.common.management import ManagementLoop

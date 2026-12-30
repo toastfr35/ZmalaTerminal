@@ -1,7 +1,7 @@
 # @test T-LLT-074
 # @requirements LLR-TERM-REMOTE-015, LLR-TERM-REMOTE-016, LLR-TERM-NAV-004, LLR-TERM-NAV-005, LLR-TERM-NAV-007, LLR-TERM-TV-026, LLR-TERM-POWER-014
 # @environment portable
-# @plan Invoke real physical-input dispatch with a configured model and mocked Tk/HID/TV boundaries. Verify wake-only presses, confirmation debounce/repeat cancellation, pairing-test isolation, pointer-generation guards and fullscreen/cancel dispatch. Send three released arrows less than 80 ms apart in both directions during animation; verify one move per press, held-repeat suppression, wrap and confirmation of the final target. Distinguish equal-time X11 autorepeat pairs from later-time clicks while release callbacks are waiting for idle. Verify volume consumes physical input through both immediate and delayed dispatch, while internal cancellation remains separate. Change contact presence between confirmation presses and assert the stale selection cannot start a call.
+# @plan Verify the optional TV shortcut during rapid carousel motion with populated and empty directories. Invoke real physical-input dispatch with a configured model and mocked Tk/HID/TV boundaries. Verify wake-only presses, confirmation debounce/repeat cancellation, pairing-test isolation, pointer-generation guards and fullscreen/cancel dispatch. Send three released arrows less than 80 ms apart in both directions during animation; verify one move per press, held-repeat suppression, wrap and confirmation of the final target. Distinguish equal-time X11 autorepeat pairs from later-time clicks while release callbacks are waiting for idle. Verify volume consumes physical input through both immediate and delayed dispatch, while internal cancellation remains separate. Change contact presence between confirmation presses and assert the stale selection cannot start a call.
 # @pass All action, activity, queue, callback and model assertions pass without real remote events, TV commands or native calls.
 import queue
 import unittest
@@ -23,6 +23,33 @@ class InputDispatchTests(unittest.TestCase):
             setattr(c,name,Mock())
         c.remote_setup_blocked=Mock(return_value=False); c.tv_setup_button=Mock(return_value=False); c.contact_online=Mock(return_value=True)
         return c
+
+    def test_tv_shortcut_is_not_a_contact(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        from zmala_terminal.common.carousel import call_entries, TV_CARD
+        c = self.controller()
+        view = c.television = TelevisionView.__new__(TelevisionView)
+        view.app, view.tv, view.tick = c, SimpleNamespace(enabled=False), Mock()
+        view.tv_selected, view.page, view.card = False, 'family', 2
+        contacts = c.model.contacts
+        self.assertEqual(call_entries(c)[0], contacts)
+        view.tv.enabled = True
+        self.assertIs(call_entries(c)[0][-1], TV_CARD)
+        c._press_action('left')
+        self.assertTrue(view.tv_shortcut_selected())
+        c._press_action('right')
+        self.assertIs(c.model.selected, contacts[0])
+        c._press_action('left')
+        c._press_action('green')
+        self.assertEqual((view.page, view.index), ('home', 0))
+        self.assertEqual(c.model.contacts, contacts)
+        self.assertEqual(c.model.state, State.HOME)
+        self.assertIsNone(c.carousel_motion)
+        view.page = 'family'
+        c.model.config['contacts'] = []
+        c._press_action('green')
+        self.assertEqual(view.page, 'home')
+        c.action.assert_not_called()
 
     def test_bindings_route_press_release_focus_and_volume_enable_gate(self):
         c=self.controller()

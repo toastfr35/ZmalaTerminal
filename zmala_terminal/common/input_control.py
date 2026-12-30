@@ -1,6 +1,6 @@
 """Physical input dispatch, wake-only presses and carousel selection."""
 import time
-from zmala_terminal.common.carousel import CarouselMotion
+from zmala_terminal.common.carousel import CarouselMotion, TV_CARD, call_entries
 from zmala_terminal.common.model import State
 from zmala_terminal.common.platform_services import create_remote as PresenterInput
 from zmala_terminal.common.volume_control import VolumeControl
@@ -179,14 +179,23 @@ class InputControl:
             return
         if getattr(self, 'television', None) and self.television.press(button):
             return
-        moving = self.model.state == State.HOME and button in ('left', 'right') and len(self.model.contacts) > 1
+        entries, index = call_entries(self)
+        moving = self.model.state == State.HOME and button in ('left', 'right') and len(entries) > 1
         if moving:
             direction = -1 if button == 'left' else 1
             if self.carousel_motion:
                 self.carousel_motion.retarget(direction, time.monotonic())
             else:
-                self.carousel_motion = CarouselMotion(list(self.model.contacts), self.model.index % len(self.model.contacts),
+                self.carousel_motion = CarouselMotion(list(entries), index % len(entries),
                                                       direction, time.monotonic())
+            if entries[-1] is TV_CARD:
+                position = (index + direction) % len(entries)
+                self.television.tv_selected = entries[position] is TV_CARD
+                if not self.television.tv_selected:
+                    self.model.index = position
+                self.notice = ''
+                self.render()
+                return
         elif button in ('green', 'red'):
             self.carousel_motion = None
         confirming = self.model.state in (State.CONFIRMING, State.CONFIRM_CALLBACK)

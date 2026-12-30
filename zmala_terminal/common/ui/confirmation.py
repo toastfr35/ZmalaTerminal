@@ -18,11 +18,18 @@ class ConfirmationView:
         if key == 'cancel':
             self.confirmation_question = self.confirmation_question.capitalize() + ' ?'
         signature = (width, height, contact['id'], contact['name'], contact.get('photo'), self.language, key)
+        scene = getattr(self, 'scene', None)
+        if scene:
+            signature += (scene.next_header,)
         if signature == self.confirmation_signature:
             return
         self.confirmation_signature = signature
         self.confirmation.delete('all')
         self.confirmation_images = []
+        header = 72 if scene else 0
+        if scene:
+            scene.background(self.confirmation, width, height)
+            scene.header(self.confirmation, width, self.confirmation_images)
         callback = self.model.state in (State.CONFIRM_CALLBACK, State.REQUESTING_CALLBACK)
         choices = self.model.state != State.REQUESTING_CALLBACK
         margin = max(24, min(64, round(height*.045)))
@@ -53,17 +60,22 @@ class ConfirmationView:
                 break
             scale -= .05
         panel_top = height-panel_height
-        size = max(1, min(width-2*margin, panel_top-2*margin))
+        size = max(1, min(width-2*margin, panel_top-header-2*margin))
+        center_y = (panel_top+header)/2
         image = self.contact_image(contact, size, BG)
         if image:
             self.confirmation_images.append(image)
-            self.confirmation.create_image(width / 2, panel_top / 2, image=image, tags='confirmed-person')
+            self.confirmation.create_image(width / 2, center_y, image=image, tags='confirmed-person')
         else:
-            self.confirmation.create_oval(width / 2-size*.3, panel_top / 2-size*.3, width / 2+size*.3, panel_top / 2+size*.3, fill=PANEL, outline='')
-            self.confirmation.create_text(width / 2, panel_top / 2, text=contact['name'].strip()[:1].upper(), fill=ACCENT, font=(self.font_family, int(size*.3), 'bold'))
-        self.confirmation.create_rectangle(0, panel_top, width, height, fill=BG, outline='')
+            self.confirmation.create_oval(width / 2-size*.3, center_y-size*.3, width / 2+size*.3, center_y+size*.3, fill=PANEL, outline='')
+            self.confirmation.create_text(width / 2, center_y, text=contact['name'].strip()[:1].upper(), fill=ACCENT, font=(self.font_family, int(size*.3), 'bold'))
+        if not scene:
+            self.confirmation.create_rectangle(0, panel_top, width, height, fill=BG, outline='')
         y = panel_top+16
         for label, tag in labels:
+            if scene:
+                from zmala_terminal.common.ui.scene import transparent
+                label = transparent(self.confirmation, label)
             self.confirmation_images.append(label)
             self.confirmation.create_image(width / 2, y, image=label, anchor='n', tags=tag)
             y += label.height()+8
@@ -73,6 +85,8 @@ class ConfirmationView:
                                          (width/2+(button_width+button_gap)/2, no, BUTTON_RED, 'confirmation-no')]:
                 self.confirmation_images.append(label)
                 button = self.icon_renderer.rounded_button(button_width, choice_height, color, BG)
+                if scene:
+                    button = transparent(self.confirmation, button)
                 self.confirmation_images.append(button)
                 self.confirmation.create_image(x-button_width/2, y, image=button, anchor='nw',
                                                tags=(tag, tag+'-button'))

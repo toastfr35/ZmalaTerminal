@@ -80,8 +80,11 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.home = tk.Frame(self.body, bg=BG)
         self.home.grid_columnconfigure(0, weight=1)
         self.home.grid_rowconfigure(0, weight=1)
-        self.avatar = tk.Canvas(self.home, width=940, height=370, bg=BG, highlightthickness=0)
-        self.avatar.grid(row=0, column=0, sticky='nsew', pady=(5, 0))
+        from zmala_terminal.common.ui.scene import Scene
+        self.scene = Scene(self)
+        # Keep the portrait surface above the linen while the grid determines its size.
+        self.avatar = tk.Canvas(self.root, width=940, height=370, bg=BG, highlightthickness=0)
+        self.avatar.grid(in_=self.home, row=0, column=0, sticky='nsew', pady=(5, 0))
         self.avatar.bind('<Configure>', lambda event: self.draw_wifi_confirmation()
                          if self.setup_stage == 'wifi_ready' else self.draw_avatar(self.model.contact or self.model.selected))
         self.name = tk.Label(self.home, text='', font=('Segoe UI', 36, 'bold'), bg=BG, fg=FG)
@@ -98,6 +101,9 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.ringing_answer.grid(row=0, column=0, padx=(0, 12), sticky='nsew')
         self.ringing_decline.grid(row=0, column=1, padx=(12, 0), sticky='nsew')
         self.ringing_controls.grid_remove()
+        for label in (self.title, self.name, self.call_name, self.subtitle, self.ringing_answer, self.ringing_decline):
+            label.bind('<Configure>', self.scene.invalidate)
+            label.bind('<Map>', self.scene.invalidate)
         self.video = tk.Frame(self.body, bg=BG, highlightthickness=0)
         # Keep the native rendering surface mapped behind this child panel so
         # incoming video can start without rebuilding the media stream.
@@ -178,7 +184,7 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
 
     def fit_call_name(self):
         """Keep even long display names on one line within the existing top bar."""
-        width = max(100, self.root.winfo_width() - 2*self.status_width - 60)
+        width = max(100, self.root.winfo_width() - 2*max(400, self.status_width) - 60)
         text, size = self.call_name.cget('text'), 28
         font = tkfont.Font(self.root, family=self.font_family, size=size, weight='bold')
         while font.measure(text) > width and size > 18:
@@ -278,6 +284,8 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         powered = power.power_state if show_usb else None
         offset = USB_STATUS_WIDTH if show_usb else 0
         signature = (network, server, label, phase, state, developer, remote, battery, charger, show_usb, powered, self.language)
+        if getattr(self, 'scene', None):
+            self.scene.schedule(signature)
         if self.connection_drawn == signature:
             return
         self.connection_drawn = signature
@@ -300,6 +308,9 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
                       7, 20, 15, 12, 21, 12, 25, 8, 25, 2, 19, 8, 14, 3, 19, 0)
             c.create_polygon(*[value + (x if i % 2 == 0 else 4)
                                for i, value in enumerate(points)], fill=RED, tags='developer-access')
+        if state == 'green':
+            self.connection_label_image = None
+            return
         text = self.text(label)
         for size in (12, 11, 10, 9):
             self.connection_label_image = self.text_renderer.photo(
@@ -339,6 +350,8 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         """Render the model on Tk's thread; keep the video surface alive through call transitions."""
         if self.closed:
             return
+        if getattr(self, 'scene', None):
+            self.scene.invalidate()
         self.render_ringing_controls()
         if self.update_usb_setup() or self.update_pairing_page():
             return
@@ -415,6 +428,10 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
                 subtitle, subtitle_color = self.ringing_hint()
             else:
                 subtitle = self.text('wait')
+            tv = getattr(self, 'television', None)
+            if state == State.HOME and tv and tv.tv_shortcut_selected():
+                self.title.configure(text=tv.text('return_tv'))
+                subtitle = ''
             self.subtitle.configure(text=subtitle, fg=subtitle_color)
             if state in (State.HOME, State.RINGING) and not subtitle:
                 self.subtitle.grid_remove()

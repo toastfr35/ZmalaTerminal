@@ -1,7 +1,7 @@
 # @test T-LLT-053
 # @requirements LLR-TERM-SETUP-027, LLR-TERM-SETUP-029, LLR-TERM-SETUP-032, LLR-TERM-NET-005, LLR-TERM-UI-015, LLR-TERM-UI-023, LLR-TERM-UI-024, LLR-TERM-UI-025, LLR-TERM-CALL-013, LLR-TERM-CALL-014, LLR-TERM-VIDEO-012, LLR-TERM-POWER-017
 # @environment portable
-# @plan Check Pi green/check answer and red/cross decline cues, Windows keyboard hints, countdown preservation, shaped-text colours and hiding outside ringing. Use recording Tk widgets and controlled font/image metrics to exercise the display controller across call, setup and modal states. Verify persistent video handles, self-view geometry, an eight-second neutral first-video wait, its exact warning boundary, first-frame/stall behaviour, reset for a new call, localized text bounds, setup error visibility and modal precedence. Independently vary Wi-Fi, registration freshness, remote health and USB power and assert icon values/positions and cached redraws without opening a display or media devices.
+# @plan Verify only non-green server states have text. Check Pi green/check answer and red/cross decline cues, Windows keyboard hints, countdown preservation, shaped-text colours and hiding outside ringing. Use recording Tk widgets and controlled font/image metrics to exercise the display controller across call, setup and modal states. Verify persistent video handles, self-view geometry, an eight-second neutral first-video wait, its exact warning boundary, first-frame/stall behaviour, reset for a new call, localized text bounds, setup error visibility and modal precedence. Independently vary Wi-Fi, registration freshness, remote health and USB power and assert icon values/positions and cached redraws without opening a display or media devices.
 # @pass Each state must select its specified surface and labels, preserve native surfaces and keep text bounded; drawing-command checks do not establish physical font quality or HDMI behavior.
 
 from types import SimpleNamespace
@@ -172,13 +172,16 @@ class DisplayStateTests(unittest.TestCase):
                  (None, True, display.MUTED, display.GREEN)]
         with patch.object(display.time, 'monotonic', return_value=100):
             for network, registered, network_color, server_color in cases:
+                v.connectivity.create_image.reset_mock()
                 v.network_connected = network; v.draw_connectivity(registered)
+                tags = [op.kwargs['tags'] for op in v.connectivity.create_image.call_args_list]
+                self.assertEqual('connection-label' in tags, server_color != display.GREEN)
                 v.icon_renderer.connectivity.assert_called_with(168, 30, [display.GREEN, network_color, server_color], display.BG)
             v.icon_renderer.battery.assert_called_with(45, display.BG, True)
             v.icon_renderer.bluetooth.assert_called_with(22, display.GREEN, display.BG, True)
             v.icon_renderer.usb_power.assert_called_with(False, display.BG)
             positions = {c.kwargs['tags']: c.args[0] for c in v.connectivity.create_image.call_args_list}
-            self.assertEqual(positions, {'usb-power': 0, 'remote-battery': 60, 'remote-status': 96, 'network-status': 138, 'connection-label': 246})
+            self.assertEqual(positions, {'usb-power': 0, 'remote-battery': 60, 'remote-status': 96, 'network-status': 138})
             v.developer_enabled = True
             v.draw_connectivity(True)
             v.connectivity.create_polygon.assert_called_once()

@@ -26,8 +26,8 @@ scope: Core
 text: |
   Each contact count shall combine missed calls and accepted phone notifications. The
   terminal shall save the exact count and display a red handset badge capped at 99+.
-  Idle shall show the combined unread badge at top left when counts remain, otherwise
-  the Zmala logo. Badge transparency shall preserve the portrait edges.
+  Idle shall show the combined unread badge below the top-left date when
+  counts remain. Badge transparency shall preserve the portrait edges.
 verification: |
   Combine notification types and exceed 99. Check exact saved counts, capped labels,
-  idle icon choice and transparent badge edges.
+  idle badge visibility and transparent badge edges.

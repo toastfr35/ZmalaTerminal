@@ -43,6 +43,19 @@ class CarouselLayout:
         return cls(slots, size, size*.75+28+gap)
 
 
+TV_CARD = object()
+
+
+def call_entries(app):
+    """The TV shortcut has no contact ID and never enters the phone directory."""
+    contacts = app.model.contacts
+    view = getattr(app, "television", None)
+    if view and view.tv.enabled and view.page == "family":
+        index = len(contacts) if view.tv_selected or not contacts else app.model.index
+        return [*contacts, TV_CARD], index
+    return contacts, app.model.index
+
+
 def carousel_contacts(contacts, index, slots=3):
     """Centered cyclic selection, without repeating people in sparse lists."""
     radius = slots//2

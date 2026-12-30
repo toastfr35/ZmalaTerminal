@@ -6,15 +6,16 @@ from datetime import datetime
 from pathlib import Path
 import time
 import tkinter as tk
-from PIL import Image, ImageOps, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from zmala_terminal.common.model import State
+from zmala_terminal.common.ui.scene import ART, date_label
 from zmala_terminal.common.television import Television
 from zmala_terminal.common.theme import ACCENT, FG, MUTED
 
 NIGHT = "#0c1120"
+SELECTION_WEIGHT = 1.25
 MENU = ("channels", "recordings", "family", "power")
-ART = Path(__file__).resolve().parents[1] / "assets" / "television"
 TEXT = {
     "channels": ("TV channels", "Chaînes TV"),
     "recordings": ("Recordings", "Enregistrements"),
@@ -30,6 +31,7 @@ TEXT = {
     "delete": ("Delete", "Supprimer"),
     "play": ("Play", "Lire"),
     "back": ("Back", "Retour"),
+    "return_tv": ("Back to TV", "Retour à la TV"),
     "now": ("Now", "En ce moment"),
     "next": ("Next", "Ensuite"),
     "day": ("Day", "Jour"),
@@ -81,13 +83,13 @@ class TelevisionView:
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.logo_images = {}
         self.page = "home"
+        self.tv_selected = False
         self.index = self.channel = self.choice = self.card = 0
         self.dialog = ()
         self.signature = None
         self.images = []
         self.frames = {}
         self.art = {}
-        self.backdrop = None
         self.wake_after = self.due = 0
         self.power = None
 
@@ -102,16 +104,6 @@ class TelevisionView:
 
     def text(self, key):
         return phrase(self.app.language, key)
-
-    def day(self, seconds):
-        date = datetime.fromtimestamp(seconds)
-        if self.app.language != "fr":
-            return date.strftime("%A %d %B")
-        days = "lundi mardi mercredi jeudi vendredi samedi dimanche".split()
-        months = (
-            "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
-        )
-        return f"{days[date.weekday()]} {date.day} {months[date.month - 1]}"
 
     def rows(self):
         if self.page == "home":
@@ -148,11 +140,23 @@ class TelevisionView:
             self.tv.wanted = None
             self.go("home", self.card)
 
+    def tv_shortcut_selected(self):
+        return (
+            self.tv.enabled and self.page == "family" and (self.tv_selected or not self.app.model.contacts)
+        )
+
     def press(self, button):
         if not self.tv.enabled or self.app.model.state != State.HOME:
             return False
-        if self.page == "family" and button != "red":
-            return False
+        if self.page == "family":
+            return_to_tv = button == "green" and self.tv_shortcut_selected()
+            if not return_to_tv and button != "red":
+                return False
+            self.app.carousel_motion = None
+            self.tv_selected = False
+            self.go("home", 0 if return_to_tv else self.card)
+            self.tick(force=True)
+            return True
         self.tv.error = ""
         if self.page == "power":
             if time.monotonic() >= self.wake_after:
@@ -238,6 +242,10 @@ class TelevisionView:
         if self.page == "home":
             self.card = self.index
             self.go(value)
+            if value == "family":
+                self.tv_selected = False
+                self.app.carousel_motion = None
+                self.app.render()
             if value == "power":
                 self.wake_after = time.monotonic() + 2
                 self.send_power("standby")
@@ -291,7 +299,12 @@ class TelevisionView:
         if self.dialog == ("dismiss",) and tv.task != "scan":
             self.dialog = ()
         if not tv.enabled:
+            was_family = self.page == "family"
             self.go("home")
+            if was_family:
+                self.tv_selected = False
+                app.carousel_motion = None
+                app.render()
         if self.dialog == ("busy",) and not tv.active:
             self.dialog = ()
         if self.page == "guide" and not any(c["id"] == self.channel for c in tv.visible):
@@ -342,9 +355,8 @@ class TelevisionView:
             return
         if not self.art:
             self.art = {key: Image.open(ART / (key + ".png")).convert("RGBA") for key in MENU}
-            self.linen = Image.open(ART / "linen.png").convert("RGB")
             self.tape = Image.open(ART / "vhs.png").convert("RGBA")
-        self.draw_background()
+        self.app.scene.background(self.canvas, self.w, self.h)
         self.app.draw_connectivity(bool(self.app.engine and self.app.engine.registered))
         self.draw_header()
         if self.page == "home":
@@ -411,7 +423,7 @@ class TelevisionView:
                 y + pitch - 4,
                 fill=fill,
                 outline=ACCENT if index == self.index else "",
-                width=3,
+                width=3 * SELECTION_WEIGHT,
             )
             for left, right, value in zip((0, *cols), cols, values):
                 if left:
@@ -442,7 +454,7 @@ class TelevisionView:
         from itertools import groupby
 
         y = 119
-        for day, group in groupby(rows, lambda r: self.day(r[0])):
+        for day, group in groupby(rows, lambda r: date_label(self.app.language, r[0])):
             shows = list(group)
             height = pitch * len(shows)
             fill = ("#192230", "#263949")[datetime.fromtimestamp(shows[0][0]).day % 2]
@@ -542,49 +554,7 @@ class TelevisionView:
             else:
                 self.fit(106, 36, name, 176)
                 x = 220
-        self.canvas.create_text(
-            x,
-            36,
-            anchor="w",
-            text=self.day(time.time()) + "    " + stamp(time.time()),
-            fill=FG,
-            font=("DejaVu Sans", -20, "bold"),
-        )
-        source = self.app.connectivity
-        offset = self.w - self.app.status_width - 18
-        for item in source.find_all():
-            points = source.coords(item)
-            style = {
-                key: source.itemcget(item, key) for key in ("anchor",) if source.type(item) != "polygon"
-            }
-            if source.type(item) == "image":
-                image = source.itemcget(item, "image")
-                raw = source.tk.call(image, "data", "-format", "png")
-                icon = Image.open(BytesIO(raw)).convert("RGBA")
-                mask = icon.convert("L").point(lambda n: min(255, n * 8))
-                icon.putalpha(mask)
-                photo = ImageTk.PhotoImage(icon)
-                self.images.append(photo)
-                self.canvas.create_image(offset + points[0], 12 + points[1], image=photo, **style)
-            elif source.type(item) == "polygon":
-                self.canvas.create_polygon(
-                    *[v + (offset if i % 2 == 0 else 12) for i, v in enumerate(points)],
-                    fill=source.itemcget(item, "fill"),
-                )
-            elif source.type(item) == "text":
-                self.canvas.create_text(
-                    offset + points[0],
-                    12 + points[1],
-                    text=source.itemcget(item, "text"),
-                    fill=source.itemcget(item, "fill"),
-                    **style,
-                )
-
-    def draw_background(self) -> None:
-        size = self.w, self.h
-        if self.backdrop is None or (self.backdrop.width(), self.backdrop.height()) != size:
-            self.backdrop = ImageTk.PhotoImage(ImageOps.fit(self.linen, size))
-        self.canvas.create_image(0, 0, image=self.backdrop, anchor="nw", tags="linen")
+        self.app.scene.header(self.canvas, self.w, self.images, x)
 
     def label(self, point, title, style):
         size, color = style
@@ -633,16 +603,16 @@ class TelevisionView:
         pen = ImageDraw.Draw(frame)
 
         def rounded(inset, colour):
-            edge = 3 * inset
+            edge = round(3 * inset)
             pen.rounded_rectangle(
                 (edge, edge, frame.width - edge - 1, frame.height - edge - 1),
-                (radius + pad - inset) * 3,
+                round((radius + pad - inset) * 3),
                 fill=colour,
             )
 
         if active:
             rounded(0, ACCENT)
-            rounded(round(5 * self.scale), NIGHT)
+            rounded(5 * self.scale * SELECTION_WEIGHT, NIGHT)
         rounded(pad, fill)
         photo = ImageTk.PhotoImage(frame.resize(bounds, Image.Resampling.LANCZOS))
         self.frames[key] = photo
