@@ -28,17 +28,28 @@ def load_frames(path, size):
         data = stream.read(MAX_GIF_BYTES + 1)
     if not valid_photo(data, path.name):
         raise ValueError("Invalid animated portrait")
-    if not 40 <= size <= 460:
+    if not 40 <= size <= 600:
         raise ValueError("Invalid portrait display size")
     pngs, durations = [], []
     with Image.open(io.BytesIO(data)) as source:
-        for index in range(source.n_frames):
+        # Keep the first and final poses and the total playback time even if
+        # full-resolution frames would exceed the decoded Tk image budget.
+        count = source.n_frames
+        capacity = min(count, LIMIT // (4 * size * size))
+        if capacity < 2:
+            raise ValueError("Insufficient animation budget")
+        keep = {round(i * (count - 1) / (capacity - 1)) for i in range(capacity)}
+        for index in range(count):
             source.seek(index)
+            duration = source.info.get("duration", 100) or 100
+            if index not in keep:
+                durations[-1] += duration
+                continue
             frame = source.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
             out = io.BytesIO()
             frame.save(out, format="PNG")
             pngs.append(out.getvalue())
-            durations.append(source.info.get("duration", 100) or 100)
+            durations.append(duration)
     return pngs, durations
 
 
@@ -134,7 +145,8 @@ class PortraitAnimation:
         if key != self.key:
             self.build = None
             return
-        for _ in range(min(4, len(pngs) - len(photos))):
+        batch = 1 if key[1] > 460 else 4
+        for _ in range(min(batch, len(pngs) - len(photos))):
             photos.append(
                 tk.PhotoImage(
                     master=self.app.root, data=pngs[len(photos)], format="png"

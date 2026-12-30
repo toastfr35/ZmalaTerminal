@@ -1,7 +1,7 @@
 # @test T-LLT-085
 # @requirements LLR-TERM-UI-020, LLR-TERM-UI-026
 # @environment portable
-# @plan Drive the real animation controller with a fake Tk/canvas boundary and real GIF decoding. Assert single play, final-frame hold, reselect replay, call/navigation cancellation, bounded cache eviction, missing-file recovery and rejection of invalid bytes/dimensions. Start on a contact without a photo and verify other GIFs preload without Tk allocation. Select a warmed contact and check playback reuses the decoded frames.
+# @plan Drive the real animation controller with a fake Tk/canvas boundary and real GIF decoding. Check Full HD output under a reduced frame budget, preserving duration and endpoints. Assert single play, final-frame hold, reselect replay, call/navigation cancellation, bounded cache eviction, missing-file recovery and rejection of invalid bytes/dimensions. Start on a contact without a photo and verify other GIFs preload without Tk allocation. Select a warmed contact and check playback reuses the decoded frames.
 # @pass Every state, frame, canvas target, byte-budget and cancellation assertion passes; this is not a physical display run.
 """Portable scheduler tests; no SIP, camera, remote or real Tk display."""
 import tempfile
@@ -112,6 +112,21 @@ class AnimationTests(unittest.TestCase):
             player=animation.PortraitAnimation(app,directory)
             player.request(('/photos/missing.gif',64))
             self.assertIsNone(player.loading);self.assertFalse(player.failures)
+
+    def test_full_hd_frame_budget_keeps_first_last_and_timing(self):
+        import io
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'motion.gif'
+            frames = [Image.new('RGB', (480, 480), color) for color in ('red','green','blue')]
+            frames[0].save(path, save_all=True, append_images=frames[1:], duration=[40, 60, 80])
+            with patch.object(animation, 'LIMIT', 2*552*552*4):
+                pngs, durations = animation.load_frames(path, 552)
+            self.assertEqual(durations, [100, 80])
+            for data, color in zip(pngs, [(255,0,0), (0,0,255)]):
+                with Image.open(io.BytesIO(data)) as image:
+                    self.assertEqual(image.size, (552,552))
+                    self.assertEqual(image.getpixel((200,200)), color)
 
     def test_download_validation_rejects_excessive_frames_timing_and_dimensions(self):
         import io
