@@ -212,9 +212,11 @@ with http_server_fixture() as server:
         with patch.object(Path, 'is_file', combined_file), patch.object(app, 'begin_server_activation') as local:
             app.update_setup_display(app.setup_continue_at)
             assert app.title.cget('text') == 'Scan the server QR code'
-            app.qr_found(server_qr)
+            with patch('zmala_terminal.common.setup_flow.stop_local_server') as stop:
+                app.qr_found(server_qr)
+                wait(lambda: app.setup_stage is None)
+                stop.assert_called_once_with()
             local.assert_not_called()
-        wait(lambda: app.setup_stage is None)
         assert app.enrollment.value['bootstrap']['server_url'] == base
         print('Stable camera repaint, five-second Wi-Fi confirmation, 95 confirmation/reset translations, QR setup, console, idle-only gesture and persistent reset passed.')
     finally:

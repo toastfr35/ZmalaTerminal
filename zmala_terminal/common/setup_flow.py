@@ -6,7 +6,7 @@ import time
 from zmala_terminal.common.model import State, TerminalModel
 from zmala_terminal.common.provisioning import parse_wifi, parse_server
 from zmala_terminal.common.wifi import connect_wifi, forget_wifi
-from zmala_terminal.common.server_activation import activate_server, activation_available
+from zmala_terminal.common.server_activation import STOP_HELPER, activate_server, activation_available, stop_local_server
 from zmala_terminal.common.server_page import ServerPage, service_running
 from zmala_terminal.common.setup_feedback import MESSAGES, WifiSetupError
 
@@ -29,7 +29,14 @@ class ProvisioningFlow:
             self.setup_feedback = 'camera_failed'
             self.render()
 
+    def cleanup_pending(self):
+        state = self.enrollment.value or {}
+        return state.get('server_cleanup') or state.get('wifi_cleanup')
+
     def update_setup_display(self, now):
+        if self.setup_stage == 'wifi' and self.cleanup_pending() and now > self.setup_error_until:
+            self.start_wifi_cleanup()
+            return
         if self.needs_c20() or self.needs_pairing():
             return
         if self.setup_stage == 'wifi_ready':
@@ -48,7 +55,7 @@ class ProvisioningFlow:
     def start_scanner(self):
         if self.closed or self.setup_stage not in ('wifi', 'server') or self.scanner or self.needs_c20() or self.needs_pairing():
             return
-        if (self.enrollment.value or {}).get('wifi_cleanup'):
+        if self.cleanup_pending():
             self.start_wifi_cleanup()
             return
         ready = getattr(self, 'usb_media_ready', None)
@@ -87,7 +94,7 @@ class ProvisioningFlow:
             self.engine = None
         self.stop_scanner()
         wifi = (self.enrollment.value or {}).get('wifi', {})
-        self.enrollment.reset(wifi, language=self.language)
+        self.enrollment.reset(wifi, language=self.language, reset_server=STOP_HELPER.is_file())
         self.remote_test.reset()
         self.tv_setup_checked = False
         self.tv_check_restore = False
@@ -118,20 +125,28 @@ class ProvisioningFlow:
         self.worker_busy = False
         self.setup_busy = False
         self.render()
-        self.start_scanner()
+        if self.cleanup_pending():
+            self.start_wifi_cleanup()
+        else:
+            self.start_scanner()
 
     # @llr LLR-TERM-SETUP-035
     def start_wifi_cleanup(self):
-        wifi = (self.enrollment.value or {}).get('wifi_cleanup')
-        if wifi and not self.setup_busy:
+        state = self.enrollment.value or {}
+        wifi = state.get('wifi_cleanup')
+        server = state.get('server_cleanup')
+        if (wifi or server) and not self.setup_busy:
             self.setup_busy = True
             generation = self.generation
             def forget_worker():
                 try:
-                    forget_wifi(wifi, self.profile)
+                    if server:
+                        stop_local_server(reset=True)
+                    if wifi:
+                        forget_wifi(wifi, self.profile)
                     self.messages.put(('setup', (generation, 'forgot', None)))
                 except Exception:
-                    logging.exception('Removing the terminal Wi-Fi profile failed')
+                    logging.exception('Factory reset cleanup failed')
                     self.messages.put(('setup', (generation, 'error', None)))
             threading.Thread(target=forget_worker, daemon=True).start()
 
@@ -139,7 +154,7 @@ class ProvisioningFlow:
     def qr_found(self, value):
         if self.needs_pairing():
             return
-        if self.setup_stage not in ('wifi', 'server') or self.setup_busy or (self.enrollment.value or {}).get('wifi_cleanup'):
+        if self.setup_stage not in ('wifi', 'server') or self.setup_busy or self.cleanup_pending():
             return
         now = time.monotonic()
         if value == self.last_qr[0] and now - self.last_qr[1] < 3:
@@ -169,6 +184,8 @@ class ProvisioningFlow:
                 else:
                     candidate = self.make_configuration(decoded)
                     result = (candidate, candidate.fetch(persist=False))
+                    if not cancelled.is_set():
+                        stop_local_server()
                 self.messages.put(('setup', (generation, stage, result)))
             except Exception as error:
                 # Do not log QR contents, network passwords or device tokens.

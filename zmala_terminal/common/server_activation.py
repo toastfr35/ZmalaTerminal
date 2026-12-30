@@ -7,7 +7,15 @@ from zmala_terminal.common.provisioning import validate_bootstrap
 
 ACTIVATION_QR = 'ZMALA:ACTIVATE-SERVER:1'
 HELPER = Path('/usr/local/libexec/zmala-activate-server')
+STOP_HELPER = Path('/usr/local/libexec/zmala-stop-server')
 ACTIVE = Path('/etc/zmalacall/operator/terminal/server-active')
+
+
+# @llr LLR-TERM-CONFIG-025
+def stop_local_server(*, reset=False):
+    if reset or STOP_HELPER.is_file():
+        action = 'reset' if reset else 'deactivate'
+        subprocess.run(['sudo', '-n', str(STOP_HELPER), action], timeout=45, check=True)
 
 
 def activation_available(value):
