@@ -32,10 +32,13 @@ references:
 reviewed: null
 scope: Core
 text: |
-  The Pi compositor shall synchronize display presentation. The Pi 4 driver override
+  The Pi compositor shall synchronize menu and call presentation. Only the
+  dedicated full-screen television playback window shall request direct
+  presentation with the compositor bypassed. The Pi 4 driver override
   shall apply only to its supported driver path. Carousel animation shall use elapsed
   time and absolute 60 Hz deadlines. Missed deadlines shall be skipped rather than
   added as delay.
 verification: |
   Inspect driver configuration, advance animation clocks and measure frame scheduling.
+  Check the television window match and confirm other windows retain composition.
   Check visible tearing on a Pi separately.

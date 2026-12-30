@@ -1,7 +1,7 @@
 # @test T-LLT-048
 # @requirements LLR-TERM-NAV-005, LLR-TERM-CONFIG-020, LLR-TERM-MAINT-028, LLR-TERM-UI-014, LLR-TERM-UI-015, LLR-TERM-UI-016, LLR-TERM-UI-017, LLR-TERM-UI-019, LLR-TERM-UI-024, LLR-TERM-HISTORY-016, LLR-TERM-HISTORY-022
 # @environment portable
-# @plan Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws.
+# @plan Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws.
 # Check three-state contact colours, labels and symbols; expire a six-second live snapshot and confirm push remains callable only while fresh. Change presence at the same configuration version and assert redraws without reconfiguration.
 # Fit two-line status text beside a separate icon at selected/adjacent widths, including animation; force minimum-font overflow and check bounded ellipsis without splitting combining marks.
 # Draw incoming callback flags with controlled label metrics on selected/adjacent cards; check high-contrast banner, flag geometry, retained localized labels and no name/status layout changes.
@@ -184,7 +184,11 @@ class ViewContractTests(unittest.TestCase):
             self.assertLessEqual(delay, 17)
             deadline = 10+elapsed+delay/1000
             self.assertLessEqual(abs((deadline-10)*60-round((deadline-10)*60)), .061)
+        from zmala_terminal.linux.tv_media import PLAYBACK_TITLE
         picom = (ROOT/'build_tools/linux/picom.conf').read_text()
+        self.assertIn('unredir-if-possible = true;', picom)
+        self.assertIn(f"""name = '{PLAYBACK_TITLE}'"; unredir = "forced";""", picom)
+        self.assertIn(f"""name != '{PLAYBACK_TITLE}'"; unredir = false;""", picom)
         self.assertRegex(picom, r'(?m)^vsync\s*=\s*true;')
 
     def test_selected_and_neighbour_names_stay_inside_card_above_status(self):

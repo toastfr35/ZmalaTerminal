@@ -44,6 +44,7 @@ class Television:
         self.guide = {}
         self.guide_stamp = 0
         self.viewer = None
+        self.display_owner = self.previous_output = None
         self.process = None
         self.task = None
         self.wanted = None
@@ -228,8 +229,7 @@ class Television:
 
         threading.Thread(target=exchange, daemon=True).start()
 
-    @staticmethod
-    def terminate(process):
+    def terminate(self, process):
         if process:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -239,6 +239,15 @@ class Television:
                 process.wait()
             except ProcessLookupError:
                 pass
+            finally:
+                if process is self.display_owner:
+                    self.restore_display()
+
+    def restore_display(self):
+        from zmala_terminal.linux.tv_media import restore_output
+
+        restore_output(self.previous_output)
+        self.display_owner = self.previous_output = None
 
     def stop(self):
         self.terminate(self.viewer)
@@ -246,12 +255,22 @@ class Television:
         self.terminate(self.process)
         self.process = self.task = self.active = self.running = None
 
-    @staticmethod
-    def worker(action, data, output=None):
+    def worker(self, action, data, output=None):
         args = [sys.executable, "-m", "zmala_terminal.linux.tv_media", action, json.dumps(data)]
         if output:
             args.append(str(output))
-        return subprocess.Popen(args, start_new_session=True)
+        if action not in ("watch", "play", "follow"):
+            return subprocess.Popen(args, start_new_session=True)
+        from zmala_terminal.linux.tv_media import prepare_output
+
+        # Keep restoration in the controller. Playback workers can be killed on a call.
+        self.previous_output = prepare_output()
+        try:
+            self.display_owner = subprocess.Popen(args, start_new_session=True)
+        except OSError:
+            self.restore_display()
+            raise
+        return self.display_owner
 
     def follow_capture(self, available):
         if not available or not self.enabled or not self.wanted:

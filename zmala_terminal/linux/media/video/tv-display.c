@@ -8,6 +8,7 @@
 static EGLDisplay display;
 static EGLSurface surface;
 static EGLContext context;
+static EGLint output_height;
 static GLuint program, textures[3];
 static int widths[3], heights[3];
 
@@ -21,9 +22,24 @@ static const char fragment[] =
     "#version 300 es\n"
     "precision highp float;"
     "in vec2 uv; out vec4 color;"
-    "uniform sampler2D Y,U,V; uniform bool hd;"
+    "uniform sampler2D Y,U,V; uniform bool hd, sharpen;"
     "void main(){"
-    "float y=1.164384*(texture(Y,uv).r-16./255.);"
+    /* Sharpen upscaled luminance only. Gate low contrast noise and limit halos. */
+    "float l=texture(Y,uv).r;"
+    "vec2 size=vec2(textureSize(Y,0));"
+    "if (sharpen) {"
+    "vec2 stepSize=1./size;"
+    "float a=texture(Y,uv+vec2(stepSize.x,0.)).r;"
+    "float b=texture(Y,uv-vec2(stepSize.x,0.)).r;"
+    "float c=texture(Y,uv+vec2(0.,stepSize.y)).r;"
+    "float d=texture(Y,uv-vec2(0.,stepSize.y)).r;"
+    "float lo=min(min(a,b),min(c,d));"
+    "float hi=max(max(a,b),max(c,d));"
+    "float amount=.5*smoothstep(.03,.12,hi-lo);"
+    "float detail=clamp(l-(a+b+c+d)*.25,-.08,.08);"
+    "l=clamp(l+detail*amount,min(l,lo),max(l,hi));"
+    "}"
+    "float y=1.164384*(l-16./255.);"
     "float u=texture(U,uv).r-128./255.;"
     "float v=texture(V,uv).r-128./255.;"
     "vec3 chroma=hd?vec3(1.793*v,-.213*u-.533*v,2.112*u)"
@@ -67,6 +83,7 @@ int tv_open(uintptr_t window) {
     if (!context) return 0;
     surface = eglCreateWindowSurface(display, config, (EGLNativeWindowType)window, NULL);
     if (!surface || !eglMakeCurrent(display, surface, surface, context)) return 0;
+    if (!eglQuerySurface(display, surface, EGL_HEIGHT, &output_height)) return 0;
     const char *renderer = (const char *)glGetString(GL_RENDERER);
     if (!renderer || strstr(renderer,"llvmpipe") || strstr(renderer,"softpipe")) return 0;
     program = glCreateProgram();
@@ -98,6 +115,7 @@ int tv_frame(int width, int height, int hd, const uint8_t *y, int ys,
     const uint8_t *planes[] = {y,u,v};
     int strides[] = {ys,us,vs};
     glUniform1i(glGetUniformLocation(program, "hd"), hd);
+    glUniform1i(glGetUniformLocation(program, "sharpen"), height < output_height);
     for (int i = 0; i < 3; i++) {
         int w = i ? (width+1)/2 : width, h = i ? (height+1)/2 : height;
         if (w <= 0 || h <= 0 || strides[i] < w) return 0;
