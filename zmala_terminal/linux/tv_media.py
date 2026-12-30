@@ -1,5 +1,6 @@
 """Isolate tuning, transport capture and decoding from the call process."""
 
+from collections import deque
 import ctypes
 import json
 from pathlib import Path
@@ -163,6 +164,35 @@ class PlaybackStats:
         self.shown = self.late = 0
 
 
+AUDIO_LEAD = 0.2
+
+
+def ordered_packets(packets):
+    """Buffer compressed DVB packets, preserving decode order within each stream."""
+    audio, video = deque(), deque()
+    for packet in packets:
+        (audio if packet.stream.type == "audio" else video).append(packet)
+        # Bound the queue even if a stream disappears or loses its timestamps.
+        while audio and video:
+            a, v = audio[0], video[0]
+            audio_first = a.pts is None or (
+                v.dts is not None and float(a.pts * a.time_base) - AUDIO_LEAD <= float(v.dts * v.time_base)
+            )
+            yield (audio if audio_first else video).popleft()
+        for queue in (audio, video):
+            if len(queue) > 100:
+                yield queue.popleft()
+    yield from audio
+    yield from video
+
+
+def close_audio_input(audio):
+    try:
+        audio.stdin.close()
+    except BrokenPipeError:
+        pass
+
+
 def decode(source):
     import av
     import tkinter as tk
@@ -183,6 +213,9 @@ def decode(source):
             "-q",
             "-D",
             hdmi_playback_device() or "default",
+            "--buffer-time=400000",
+            "--period-time=20000",
+            f"--start-delay={int(AUDIO_LEAD * 1000000)}",
             "-t",
             "raw",
             "-f",
@@ -206,9 +239,10 @@ def decode(source):
                 "probesize": "1000000",
                 "analyzeduration": "2000000",
                 "skip_estimate_duration_from_pts": "1",
+                "merge_pmt_versions": "1",
             },
         ) as media:
-            for packet in media.demux(video=0, audio=0):
+            for packet in ordered_packets(media.demux(video=0, audio=0)):
                 try:
                     frames = packet.decode()
                     if display.gpu and packet.stream.type == "video":
@@ -216,6 +250,18 @@ def decode(source):
                 except av.error.InvalidDataError:
                     continue
                 for frame in frames:
+                    is_audio = isinstance(frame, av.AudioFrame)
+                    if frame.time is not None:
+                        timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
+                        now = time.monotonic()
+                        if first is None or abs(first + timestamp - now) > 2:
+                            first = now - timestamp
+                        delay = first + timestamp - now
+                        if not is_audio and delay < -0.15:
+                            stats.late += 1
+                            continue
+                        if delay > 0:
+                            time.sleep(delay)
                     if isinstance(frame, av.AudioFrame):
                         if audio.poll() is None:
                             for chunk in resample.resample(frame):
@@ -224,25 +270,15 @@ def decode(source):
                                 except BrokenPipeError:
                                     break
                         continue
-                    if frame.time is not None:
-                        now = time.monotonic()
-                        if first is None or abs(first + frame.time - now) > 2:
-                            first = now - frame.time
-                        delay = first + frame.time - now
-                        if delay < -0.15:
-                            stats.late += 1
-                            continue
-                        if delay > 0:
-                            time.sleep(delay)
                     display.show(frame)
                     root.update()
                     stats.present()
+                # DVB recordings may end with video packets after the audio stream drains.
+                if packet.stream.type == "audio" and not packet.size:
+                    close_audio_input(audio)
     finally:
         display.close()
-        try:
-            audio.stdin.close()
-        except BrokenPipeError:
-            pass
+        close_audio_input(audio)
         try:
             audio.wait(timeout=1)
         except subprocess.TimeoutExpired:

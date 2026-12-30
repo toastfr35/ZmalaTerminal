@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify DVB packet ordering and TV playback metrics, watching a recording in progress, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -267,6 +267,20 @@ class TelevisionTests(unittest.TestCase):
             self.assertIsNone(view.tv.wanted)
             self.assertEqual(view.page, 'channels')
             view.tv.stop.assert_not_called()
+
+    def test_dvb_audio_arriving_after_video_is_presented_in_time(self):
+        from types import SimpleNamespace
+        from zmala_terminal.linux.tv_media import ordered_packets
+
+        def packet(kind, stamp):
+            return SimpleNamespace(stream=SimpleNamespace(type=kind), pts=stamp, dts=stamp, time_base=0.001)
+
+        video = [packet('video', stamp) for stamp in (0, 40, 80, 120)]
+        audio = [packet('audio', stamp) for stamp in (210, 250)]
+        self.assertEqual(list(ordered_packets(video + audio)),
+                         [video[0], audio[0], video[1], audio[1], video[2], video[3]])
+        # Do not block playback forever if a broadcast loses a stream.
+        self.assertIs(next(ordered_packets(iter(video * 26))), video[0])
 
     def test_playback_metrics_use_deltas_and_handle_missing_gpu(self):
         from zmala_terminal.linux import tv_media
