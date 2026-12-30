@@ -41,7 +41,8 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             self.ringing_controls.grid_remove()
             return
         self.ringing_controls.grid()
-        width = min(300, max(180, (self.root.winfo_width()-160)//2))
+        s = getattr(self, 'ui_scale', 1)
+        width = min(round(300*s), max(180, (self.root.winfo_width()-160)//2))
         signature = (width, self.font_family, self.text('answer'), self.text('decline'))
         if signature == self.ringing_controls_signature:
             return
@@ -50,33 +51,34 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
                 (self.ringing_answer, 'answer', '✓', BUTTON_GREEN),
                 (self.ringing_decline, 'decline', '✕', BUTTON_RED)):
             text = symbol + '  ' + self.text(key).capitalize()
-            image = self.text_renderer.photo(text, self.font_family, 24, color, FG, width, True)
-            label.configure(text=text, image=image if image else '', font=(self.font_family, 24, 'bold'))
+            image = self.text_renderer.photo(text, self.font_family, round(24*s), color, FG, width, True)
+            label.configure(text=text, image=image if image else '', font=(self.font_family, round(24*s), 'bold'))
             label.image = image
 
     def build_ui(self):
         from zmala_terminal.common.call_photo import CallPhoto
         self.shared_photo = CallPhoto(self.root)
         self.top = tk.Frame(self.root, bg=BG)
-        self.top.pack(fill='x', padx=18, pady=(12, 0))
+        s = getattr(self, 'ui_scale', 1)
+        self.top.pack(fill='x', padx=round(18*s), pady=(round(12*s), 0))
         # Equal side columns keep the call name centered between the status icons.
         self.status_width = 246 + DEVELOPER_STATUS_WIDTH + (USB_STATUS_WIDTH if getattr(getattr(self, 'usb_power', None), 'enabled', False) else 0)
-        self.top.grid_columnconfigure(0, minsize=self.status_width)
+        self.top.grid_columnconfigure(0, minsize=round(self.status_width*s))
         self.top.grid_columnconfigure(1, weight=1)
-        self.top.grid_columnconfigure(2, minsize=self.status_width)
+        self.top.grid_columnconfigure(2, minsize=round(self.status_width*s))
         self.hidden_notifications = tk.Canvas(self.top, width=64, height=56, bg=BG, highlightthickness=0)
         self.hidden_notifications.grid(row=0, column=0, sticky='w')
         self.corner_logo = self.text_renderer.portrait(ROOT / 'common/assets/zmala-mark-transparent.png', 40, BG)
         self.corner_notification_state = None
         self.draw_corner_notification(0)
-        self.connectivity = tk.Canvas(self.top, width=self.status_width, height=60, bg=BG, highlightthickness=0)
+        self.connectivity = tk.Canvas(self.top, width=self.status_width, height=round(60*s), bg=BG, highlightthickness=0)
         self.connectivity.grid(row=0, column=2, sticky='e')
         self.call_name = tk.Label(self.top, text='', bg=BG, fg=FG, borderwidth=0)
         self.title = tk.Label(self.root, text='', font=('Segoe UI', 32, 'bold'), bg=BG, fg=FG)
         self.title.pack(pady=(16, 8))
         self.setup_feedback_label = tk.Label(self.root, bg=BG, fg=RED, borderwidth=0)
         self.body = tk.Frame(self.root, bg=BG)
-        self.body.pack(fill='both', expand=True, padx=40)
+        self.body.pack(fill='both', expand=True, padx=round(40*s))
         self.home = tk.Frame(self.body, bg=BG)
         self.home.grid_columnconfigure(0, weight=1)
         self.home.grid_rowconfigure(0, weight=1)
@@ -95,9 +97,9 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.ringing_controls_signature = None
         self.ringing_controls.grid(row=3, column=0, pady=(4, 12))
         self.ringing_answer = tk.Label(self.ringing_controls, bg=BUTTON_GREEN, fg=FG,
-                                       borderwidth=0, padx=18, pady=12)
+                                       borderwidth=0, padx=round(18*s), pady=round(12*s))
         self.ringing_decline = tk.Label(self.ringing_controls, bg=BUTTON_RED, fg=FG,
-                                        borderwidth=0, padx=18, pady=12)
+                                        borderwidth=0, padx=round(18*s), pady=round(12*s))
         self.ringing_answer.grid(row=0, column=0, padx=(0, 12), sticky='nsew')
         self.ringing_decline.grid(row=0, column=1, padx=(12, 0), sticky='nsew')
         self.ringing_controls.grid_remove()
@@ -154,7 +156,8 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
     def fit_text(self):
         """Fit longer translations and scripts into the available display width."""
         self.render_ringing_controls()
-        width = max(700, self.root.winfo_width() - 80)
+        s = getattr(self, 'ui_scale', 1)
+        width = max(700, self.root.winfo_width() - round(80*s))
         self.video_message.configure(text=self.text(self.video_message_key))
         self.video_reassurance.configure(text=self.text('wait' if self.video_message_key == 'starting_video' else 'audio_continues'))
         signature = (width, self.language, *(w.cget('text') for w in [self.title, self.name, self.subtitle, self.video_message, self.video_reassurance, self.call_name]))
@@ -163,7 +166,7 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         self.layout_signature = signature
         name_size = (28, 19) if self.setup_stage == 'wifi_ready' else (36, 22)
         for widget, maximum, minimum, limit in [(self.title, 32, 19, width), (self.name, *name_size, width), (self.video_message, 32, 22, width - 40)]:
-            size = maximum
+            size, minimum = round(maximum*s), round(minimum*s)
             font = tkfont.Font(self.root, family=self.font_family, size=size, weight='bold')
             while font.measure(widget.cget('text')) > limit and size > minimum:
                 size -= 1
@@ -172,22 +175,23 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             image = self.text_renderer.photo(widget.cget('text'), self.font_family, size, BG, FG, limit, True)
             widget.configure(image=image if image else '')
             widget.image = image
-        self.subtitle.configure(font=(self.font_family, 19), wraplength=width)
-        image = self.text_renderer.photo(self.subtitle.cget('text'), self.font_family, 19, BG, MUTED, width)
+        self.subtitle.configure(font=(self.font_family, round(19*s)), wraplength=width)
+        image = self.text_renderer.photo(self.subtitle.cget('text'), self.font_family, round(19*s), BG, MUTED, width)
         self.subtitle.configure(image=image if image else '')
         self.subtitle.image = image
-        self.video_reassurance.configure(font=(self.font_family, 22), wraplength=width - 40)
-        image = self.text_renderer.photo(self.video_reassurance.cget('text'), self.font_family, 22, BG, MUTED, width - 40)
+        self.video_reassurance.configure(font=(self.font_family, round(22*s)), wraplength=width - 40)
+        image = self.text_renderer.photo(self.video_reassurance.cget('text'), self.font_family, round(22*s), BG, MUTED, width - 40)
         self.video_reassurance.configure(image=image if image else '')
         self.video_reassurance.image = image
         self.fit_call_name()
 
     def fit_call_name(self):
         """Keep even long display names on one line within the existing top bar."""
-        width = max(100, self.root.winfo_width() - 2*max(400, self.status_width) - 60)
-        text, size = self.call_name.cget('text'), 28
+        s = getattr(self, 'ui_scale', 1)
+        width = max(100, self.root.winfo_width() - round((2*max(400, self.status_width) + 60)*s))
+        text, size = self.call_name.cget('text'), round(28*s)
         font = tkfont.Font(self.root, family=self.font_family, size=size, weight='bold')
-        while font.measure(text) > width and size > 18:
+        while font.measure(text) > width and size > 18*s:
             size -= 1
             font.configure(size=size)
         if font.measure(text) > width:
@@ -197,11 +201,11 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
         image = self.text_renderer.photo(text, self.font_family, size, BG, FG, width, True)
         # Native shaping can measure differently from Tk, especially for complex
         # scripts. Check the actual image so wrapping cannot enlarge the bar.
-        while image and image.height() > 52 and size > 18:
+        while image and image.height() > 52*s and size > 18*s:
             size -= 1
             image = self.text_renderer.photo(text, self.font_family, size, BG, FG, width, True)
         shortened = text.rstrip('…')
-        while image and image.height() > 52 and shortened:
+        while image and image.height() > 52*s and shortened:
             shortened = shortened[:-1]
             image = self.text_renderer.photo(shortened + '…', self.font_family, size, BG, FG, width, True)
         self.call_name.configure(image=image if image else '', font=(self.font_family, size, 'bold'))
@@ -408,6 +412,7 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             self.video.pack(fill='both', expand=True)
             self.carousel_motion = None
             self.ringing_started = None
+            self.ring_geometry = self.ring_signature = None
             self.title.configure(text=contact['name'] if contact else self.text('in_call'))
         else:
             self.video.pack_forget()

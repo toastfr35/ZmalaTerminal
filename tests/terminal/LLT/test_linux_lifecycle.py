@@ -2,6 +2,7 @@
 # @requirements LLR-TERM-START-003, LLR-TERM-START-004, LLR-TERM-START-005, LLR-TERM-UI-018, LLR-TERM-UI-019
 # @environment portable
 # @plan Invoke kiosk session and launcher helpers with temporary files and mocked subprocess, signal and proc boundaries. Check bounded X11 readiness, supported outputs, owned-child cleanup, profile locking and PID reuse. Read a process start timestamp from a proc fixture whose command contains spaces and parentheses. Inspect Plymouth artwork, bottom-right text positioning and boot-unit ordering. Feed the boot label confirmed/trial metadata, invalid records and unavailable/timed-out Plymouth; assert confirmed-version selection, exact bounded command and startup continuation. Verify private Xauthority ownership without executing real host commands.
+# Verify the default prefers Full HD at 50 Hz and falls back when only 60 Hz is advertised.
 # Verify startup re-polls disconnected HDMI, applies an advertised mode if a display appears, and gives up after a bounded wait when headless.
 # @pass File contents, command arguments, lock behavior and shutdown assertions pass. Launcher tests require Linux and are reported as skips elsewhere.
 import contextlib
@@ -132,6 +133,17 @@ class LinuxLifecycleTests(unittest.TestCase):
             run.side_effect=None; run.return_value=Mock(returncode=1)
             with self.assertRaisesRegex(RuntimeError,'did not become ready'): kiosk.wait_for_display()
             self.assertEqual(now[0],61)
+
+    def test_default_menu_mode(self):
+        kiosk = module('kiosk-session')
+        for extra, resolution, rate in [('50.00*+', '1920x1080', '50'), ('', '1280x720', '60')]:
+            query = f'HDMI-1 connected\n   1920x1080 60.00 {extra}\n   1280x720 60.00\n'
+            with patch.dict(kiosk.os.environ, {}, clear=True), patch.object(
+                kiosk.subprocess, 'run', return_value=Mock(stdout=query)
+            ) as run:
+                kiosk.configure_display()
+                self.assertEqual(run.call_args.args[0], [
+                    'xrandr', '--output', 'HDMI-1', '--mode', resolution, '--rate', rate])
 
     def test_display_and_kiosk_shutdown_own_only_their_children(self):
         kiosk=module('kiosk-session')

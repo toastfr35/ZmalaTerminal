@@ -51,6 +51,7 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
     def create_window(self, fullscreen):
         self.root = tk.Tk()
         self.root.title('Zmala Terminal')
+        self.ui_scale = 1.5 if fullscreen and (self.root.winfo_screenwidth(), self.root.winfo_screenheight()) == (1920, 1080) else 1
         self.product_icon = tk.PhotoImage(file=str(ROOT / 'common/assets/zmala-icon.png'))
         self.root.iconphoto(True, self.product_icon)
         self.root.geometry('1100x800')

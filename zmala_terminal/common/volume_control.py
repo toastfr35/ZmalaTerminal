@@ -134,7 +134,8 @@ class VolumeControl:
 
 def draw_volume(root, c, percent, failed=False):
     w, h = max(1, root.winfo_width()), max(1, root.winfo_height())
-    w, h = min(900, w*.8), min(160, h*.3)
+    scale = 1.5 if (w, h) == (1920, 1080) else 1
+    w, h = min(900, w*.8/scale), min(160, h*.3/scale)
     c.configure(bg='#000000')
     color = RED if failed else GREEN
     c.delete('all')
@@ -143,16 +144,18 @@ def draw_volume(root, c, percent, failed=False):
     # A single centered horizontal control, with language-independent icons.
     c.create_polygon(left-70, y-12, left-62, y-12, left-48, y-24,
                      left-48, y+24, left-62, y+12, left-70, y+12, fill=FG)
-    c.create_line(left-24, y-12, left-36, y, left-24, y+12, fill=FG, width=4)
-    c.create_line(right+24, y-12, right+36, y, right+24, y+12, fill=FG, width=4)
-    c.create_rectangle(left, y-22, right, y+22, outline=MUTED, width=2,
+    c.create_line(left-24, y-12, left-36, y, left-24, y+12, fill=FG, width=4*scale)
+    c.create_line(right+24, y-12, right+36, y, right+24, y+12, fill=FG, width=4*scale)
+    c.create_rectangle(left, y-22, right, y+22, outline=MUTED, width=2*scale,
                        tags='volume-track')
     if percent:
         c.create_rectangle(left+3, y-19, left+3+(width-6)*percent/100, y+19,
                            fill=color, outline='', tags='volume-fill')
     c.create_text(w/2, y+52, text=f'{percent}%' if not failed else '!',
-                  fill=color, font=('Segoe UI', 22, 'bold'), tags='volume-level')
+                  fill=color, font=('Segoe UI', round(22*scale), 'bold'), tags='volume-level')
+    if scale != 1:
+        c.scale('all', 0, 0, scale, scale)
     c.place(x=0, y=0, relx=.5, rely=.68, anchor='center',
-            width=w, height=h, relwidth=0, relheight=0)
+            width=w*scale, height=h*scale, relwidth=0, relheight=0)
 
     tk.Misc.lift(c)

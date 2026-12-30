@@ -31,7 +31,7 @@ def wait_for_display():
     raise RuntimeError('Physical X11 display did not become ready')
 
 
-def display_outputs(query, mode):
+def display_outputs(query, mode, rate=None):
     """Select only connected outputs advertising the requested mode."""
     output, supported = None, []
     for line in query.splitlines():
@@ -41,13 +41,14 @@ def display_outputs(query, mode):
         elif line and not line[0].isspace():
             output = None
         elif output and line.split() and line.split()[0] == mode:
-            supported.append(output)
+            if rate is None or any(re.fullmatch(rf"{rate}(?:\.0+)?[+*]*", token) for token in line.split()[1:]):
+                supported.append(output)
     return supported
 
 
 # @llr LLR-TERM-UI-018
 def configure_display():
-    mode = os.environ.get('ZMALA_DISPLAY_MODE', '1280x720')
+    mode = os.environ.get('ZMALA_DISPLAY_MODE', '1080p50')
     if mode == 'auto':
         return
     for delay in (0, 2, 4, 8):
@@ -61,9 +62,18 @@ def configure_display():
             break
     else:
         print('No HDMI display detected after startup retries', file=sys.stderr)
-    for output in display_outputs(query, mode):
-        # xrandr chooses the closest advertised refresh rate to 60 Hz.
-        subprocess.run(['xrandr', '--output', output, '--mode', mode, '--rate', '60'],
+    rate = '60'
+    if mode == '1080p50':
+        outputs = display_outputs(query, '1920x1080', 50)
+        if outputs:
+            mode, rate = '1920x1080', '50'
+        else:
+            mode = '1280x720'
+            outputs = display_outputs(query, mode)
+    else:
+        outputs = display_outputs(query, mode)
+    for output in outputs:
+        subprocess.run(['xrandr', '--output', output, '--mode', mode, '--rate', rate],
                        check=True, timeout=10)
 
 

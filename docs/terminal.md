@@ -349,7 +349,7 @@ enrollment; OS/package changes are not automatically rolled back.
 | --- | --- |
 | `--user zmala` | Non-root service user; default is `zmala` |
 | `--ssh-interface eth0` | Physical wired interface for SSH |
-| `--display-mode 1280x720` | Default HDMI desktop; `1920x1080` or `auto` are alternatives |
+| `--display-mode 1080p50` | Default 1920×1080 at 50 Hz with a 1280×720 fallback. Other choices are `1280x720`, `1920x1080` (near 60 Hz) and `auto`. |
 | `--no-splash` | Leave boot presentation unchanged |
 | `--without-framing` | Skip detector installation; leave framing disabled |
 | `--data-from PATH` | Explicit migration of missing old state |

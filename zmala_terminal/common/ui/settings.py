@@ -134,10 +134,14 @@ class SettingsView(SystemSettingsView):
                        bold=False, anchor='nw', language=None, max_height=None, tags=()):
         if not text:
             return
+        s = getattr(self, 'ui_scale', 1)
+        size, width = round(size*s), round(width*s)
+        if max_height:
+            max_height *= s
         family = font_family(language or self.language, self.available_fonts)
         while True:
             picture = self.text_renderer.photo(text, family, size, background, color, int(width), bold)
-            if not max_height or picture.height() <= max_height or size <= 11:
+            if not max_height or picture.height() <= max_height or size <= 11*s:
                 break
             size -= 1
         # A long translated hint can still wrap at the minimum font size.
@@ -153,12 +157,13 @@ class SettingsView(SystemSettingsView):
         self.settings_canvas.create_image(x, y, image=picture, anchor=anchor, tags=tags)
 
     def settings_panel(self, x, y, width, height, fill, outline=None, tags=()):
+        s = getattr(self, 'ui_scale', 1)
         if outline:
-            image = self.icon_renderer.rounded_button(int(width), int(height), outline, BG)
+            image = self.icon_renderer.rounded_button(round(width*s), round(height*s), outline, BG)
             self.settings_images.append(image)
             self.settings_canvas.create_image(x, y, image=image, anchor='nw', tags=tags)
             x, y, width, height = x+3, y+3, width-6, height-6
-        image = self.icon_renderer.rounded_button(int(width), int(height), fill, None if outline else BG)
+        image = self.icon_renderer.rounded_button(round(width*s), round(height*s), fill, None if outline else BG)
         self.settings_images.append(image)
         self.settings_canvas.create_image(x, y, image=image, anchor='nw', tags=tags)
 
@@ -166,7 +171,7 @@ class SettingsView(SystemSettingsView):
         if key in ('view_tv','scan_tv'):
             key = 'tv_setup'
         language = value if key == 'language' else 'en'
-        picture = self.text_renderer.portrait(artwork_path(key, language), int(size), background)
+        picture = self.text_renderer.portrait(artwork_path(key, language), round(size*getattr(self, 'ui_scale', 1)), background)
         self.settings_images.append(picture)
         tags = ('settings-icon', 'settings-flag-'+language) if key == 'language' else ('settings-icon',)
         self.settings_canvas.create_image(x, y, image=picture, tags=tags)
@@ -193,7 +198,8 @@ class SettingsView(SystemSettingsView):
         if not (self.settings_open or self.settings_hold.capturing):
             return
         c, config = self.settings_canvas, self.model.config or {}
-        width, height = max(900, c.winfo_width()), max(620, c.winfo_height())
+        s = getattr(self, 'ui_scale', 1)
+        width, height = max(900, round(c.winfo_width()/s)), max(620, round(c.winfo_height()/s))
         draft = self.settings_draft
         device_id = config.get('device_id', '')
         system_signature = (draft.page, draft.information, draft.maintenance_index, draft.maintenance_confirm,
@@ -211,6 +217,12 @@ class SettingsView(SystemSettingsView):
         if signature == self.settings_signature:
             return
         self.settings_signature = signature
+        self.paint_settings(c, config, width, height, draft, device_id)
+        # Tk scales coordinates only. Images and text are rendered at native resolution.
+        if s != 1:
+            c.scale('all', 0, 0, s, s)
+
+    def paint_settings(self, c, config, width, height, draft, device_id):
         c.delete('all')
         self.settings_images = []
         c.create_image(42, 40, image=self.corner_logo, tags='zmala-logo')
@@ -352,7 +364,7 @@ class SettingsView(SystemSettingsView):
             if key in ('auto_framing', 'carousel_portraits'):
                 name = f'framing-{int(value)}' if key == 'auto_framing' else f'portraits-{value}'
                 size = min(card_width-32, card_height*.58*16/9)
-                picture = self.text_renderer.portrait(artwork_path(name), int(size), fill)
+                picture = self.text_renderer.portrait(artwork_path(name), round(size*getattr(self, 'ui_scale', 1)), fill)
                 self.settings_images.append(picture)
                 self.settings_canvas.create_image(x+card_width/2, y+card_height*.36,
                                                   image=picture, tags=('settings-choice-preview', name))

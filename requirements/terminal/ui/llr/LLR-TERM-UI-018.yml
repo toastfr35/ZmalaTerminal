@@ -30,8 +30,10 @@ references:
 reviewed: null
 scope: Core
 text: |
-  The default display policy shall choose an advertised 1280×720 mode near 60 Hz on a
-  connected output. Explicit 1920×1080 and automatic policies shall remain available.
+  The default display policy shall prefer advertised 1920x1080 at 50 Hz for menus,
+  calls and playback, falling back to advertised 1280x720 near 60 Hz. At Full HD,
+  menu elements shall scale by 1.5 relative to 720p. Explicit 1280x720,
+  1920x1080 and automatic policies shall remain available.
   When an explicit mode is requested and all outputs are disconnected at startup,
   the kiosk shall retry HDMI detection a bounded number of times before continuing.
   Display resolution shall be independent of call capture resolution.
