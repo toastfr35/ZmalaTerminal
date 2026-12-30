@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -437,6 +437,72 @@ class TelevisionTests(unittest.TestCase):
             self.assertEqual(view.page, 'home')
             self.assertEqual([call.args[0] for call in player.stdin.write.call_args_list],
                              [b'>', b'p', b'<', b'p'])
+
+    def test_recording_position_survives_reload_and_clears_on_finish_or_delete(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.linux import tv_media
+        with tempfile.TemporaryDirectory() as directory, patch.object(tv_media, 'prepare_output', return_value=None), \
+                patch.object(tv_media.subprocess, 'Popen'), patch('zmala_terminal.common.television.os.killpg', create=True):
+            tv = Television(Path(directory))
+            a, b = (dict(id=name, state='recorded') for name in ('first', 'second'))
+            tv.recordings.extend([a, b])
+            tv.save()
+
+            def session(item, expected, shown):
+                process = tv.worker('play', str(tv.file(item)))
+                player = tv_media.PlaybackVolume(Mock(), tv.volume_file.fileno())
+                try:
+                    self.assertEqual(player.start_position(), expected)
+                    if shown is not None:
+                        player.remember(shown)
+                    tv.set_volume(65, False)
+                finally:
+                    player.close()
+                    tv.terminate(process)
+
+            session(a, 0, 81.25)
+            session(b, 0, 36)
+            tv = Television(Path(directory))
+            self.assertEqual(tv.position_ms('first'), 81250)
+            self.assertNotIn('positions_ms', tv.report())
+            self.assertEqual(tv.report()['recordings'], [a, b])
+            session(a, 81.25, 90)
+            tv.restart_id = 'first'
+            session(a, 0, None)
+            self.assertEqual(tv.position_ms('first'), 90000)
+            tv.restart_id = 'first'
+            session(a, 0, 5.5)
+            session(a, 5.5, 0)
+            self.assertEqual(tv.position_ms('first'), 0)
+            self.assertEqual(tv.position_ms('second'), 36000)
+            tv.remove(b, False)
+            self.assertEqual(Television(Path(directory)).position_ms('second'), 0)
+
+    def test_recording_resume_dialog_defaults_to_continue_and_back_preserves_position(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.common.ui.television import TelevisionView
+        with tempfile.TemporaryDirectory() as directory:
+            view = TelevisionView.__new__(TelevisionView)
+            view.app = Mock(language='fr')
+            view.tv = Television(Path(directory))
+            view.tv.state['positions_ms'] = {'sample': 79000}
+            view.item = dict(id='sample')
+            for choice in (None, 0, 1):
+                view.page, view.dialog, view.choice = 'recordings', ('play', 'delete'), 0
+                view.tv.wanted = None
+                view.select()
+                self.assertEqual(view.dialog, ('continue', 'restart'))
+                self.assertEqual(view.choice, 0)
+                self.assertIsNone(view.tv.wanted)
+                if choice is None:
+                    view.back()
+                    self.assertIsNone(view.tv.wanted)
+                    self.assertEqual(view.tv.position_ms('sample'), 79000)
+                else:
+                    view.choice = choice
+                    view.select()
+                    self.assertEqual(view.tv.wanted, ('play', str(view.tv.file(view.item))))
+                    self.assertEqual(view.tv.restart_id, 'sample' if choice else None)
 
     def test_recording_progress_pause_bounds_and_expiry(self):
         from zmala_terminal.linux import recording_controls as rc

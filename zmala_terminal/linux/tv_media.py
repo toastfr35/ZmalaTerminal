@@ -271,10 +271,19 @@ class PlaybackVolume:
 
     def __init__(self, root, fd):
         self.root = root
-        self.shared = mmap.mmap(fd, 1, access=mmap.ACCESS_READ) if fd is not None else None
+        self.shared = mmap.mmap(fd, 0, access=mmap.ACCESS_WRITE) if fd is not None else None
         self.percent = 100
         self.last = None
         self.canvas = None
+
+    def start_position(self):
+        if self.shared is None or len(self.shared) < 17:
+            return 0
+        return int.from_bytes(self.shared[1:9], "little") / 1000
+
+    def remember(self, seconds):
+        if self.shared is not None and len(self.shared) >= 17:
+            self.shared[9:17] = round(seconds * 1000).to_bytes(8, "little")
 
     def refresh(self):
         if self.shared is None:
@@ -406,6 +415,8 @@ def play_segment(media, display, volume, controls, origin, target, started):
                     root.geometry("+0+0")
                     root.update_idletasks()
                 display.show(frame)
+                if controls and frame.time is not None:
+                    volume.remember(controls.position)
                 root.update()
                 if stats.previous is None:
                     print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
@@ -453,14 +464,25 @@ def decode(source, volume_fd=None, resume=None):
         ) as media:
             origin = (media.start_time or 0) / av.time_base
             controls = None
+            target = None
             if resume:
                 from zmala_terminal.linux.recording_controls import RecordingControls
 
                 controls = RecordingControls(
                     root, (media.duration or 0) / av.time_base, resume, sys.stdin.fileno()
                 )
-            target = None
-            while play_segment(media, display, volume, controls, origin, target, started):
+                saved = volume.start_position()
+                if saved and (not controls.duration or saved < controls.duration):
+                    target = origin + saved
+                    controls.until = time.monotonic() + 4
+            while True:
+                if target is not None:
+                    # Decode from before the target to rebuild the MPEG reference frames.
+                    media.seek(int(max(origin, target - 2) * av.time_base), backward=True)
+                if not play_segment(media, display, volume, controls, origin, target, started):
+                    if controls:
+                        volume.remember(0)
+                    break
                 if controls.paused:
                     while not controls.poll():
                         volume.refresh()
@@ -468,10 +490,8 @@ def decode(source, volume_fd=None, resume=None):
                             volume.canvas.place_configure(rely=0.53)
                         root.update()
                         time.sleep(0.03)
-                started = time.monotonic()
                 target = origin + controls.position
-                # MPEG-TS seeks can land between keyframes. Decode a short lead-in silently.
-                media.seek(int(max(origin, target - 2) * av.time_base), backward=True)
+                started = time.monotonic()
     finally:
         volume.close()
         display.close()

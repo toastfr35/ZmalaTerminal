@@ -48,6 +48,8 @@ class Television:
         self.display_owner = self.previous_output = None
         self.volume_file = None
         self.resume_label = "Resume"
+        self.playing_id = None
+        self.restart_id = None
         self.volume_visible = False
         self.process = None
         self.task = None
@@ -127,6 +129,7 @@ class Television:
             self.wanted = None
         self.file(item).unlink(missing_ok=True)
         self.recordings.remove(item)
+        self.state.get("positions_ms", {}).pop(item["id"], None)
         self.save()
 
     def apply(self, command):
@@ -270,10 +273,36 @@ class Television:
         self.volume_file.seek(0)
         self.volume_file.write(bytes([self.volume | (128 if self.volume_visible else 0)]))
 
+    def position_ms(self, identity):
+        value = self.state.get("positions_ms", {}).get(identity, 0)
+        return value if type(value) is int and 0 < value < 2**63 else 0
+
+    def save_position(self):
+        # The worker updates the shared file in memory. Persist only after it exits.
+        self.volume_file.seek(9)
+        last = self.volume_file.read(8)
+        if len(last) != 8:
+            return
+        position = int.from_bytes(last, "little", signed=True)
+        if position < 0 or position == self.position_ms(self.playing_id):
+            return
+        positions = self.state.setdefault("positions_ms", {})
+        if position:
+            positions[self.playing_id] = position
+        else:
+            positions.pop(self.playing_id, None)
+        write_json(self.path, self.state)
+
     def restore_display(self, *, keep_display=False):
         from zmala_terminal.linux.tv_media import restore_output
 
         if self.volume_file:
+            if self.playing_id:
+                try:
+                    self.save_position()
+                except OSError as error:
+                    print(f"TV position save failed: {error}", file=sys.stderr)
+                self.playing_id = None
             self.volume_file.close()
             self.volume_file = None
         self.display_owner = None
@@ -310,6 +339,14 @@ class Television:
         try:
             self.volume_file = tempfile.TemporaryFile(buffering=0)
             self.write_volume()
+            if action == "play":
+                self.playing_id = next(
+                    (r["id"] for r in self.recordings if str(self.file(r)) == data), None
+                )
+                start = 0 if self.restart_id == self.playing_id else self.position_ms(self.playing_id)
+                self.restart_id = None
+                # After the volume byte: start ms, then last displayed ms (-1 until a frame is shown).
+                self.volume_file.write(start.to_bytes(8, "little") + b"\xff" * 8)
             fd = self.volume_file.fileno()
             self.display_owner = subprocess.Popen(
                 [*args, self.resume_label if action == "play" else "", str(fd)],

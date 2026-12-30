@@ -31,6 +31,8 @@ TEXT = {
     "delete": ("Delete", "Supprimer"),
     "play": ("Play", "Lire"),
     "resume": ("Resume", "Reprendre"),
+    "continue": ("Resume at", "Reprendre à"),
+    "restart": ("From the beginning", "Depuis le début"),
     "back": ("Back", "Retour"),
     "return_tv": ("Back to TV", "Retour à la TV"),
     "now": ("Now", "En ce moment"),
@@ -230,7 +232,12 @@ class TelevisionView:
                 self.tv.schedule(self.channel, *self.programme)
             elif action in ("delete", "cancel"):
                 self.tv.remove(self.item, action == "cancel")
-            elif action == "play":
+            elif action in ("play", "continue", "restart"):
+                if action == "play" and self.tv.position_ms(self.item["id"]):
+                    self.choice = 0
+                    self.dialog = ("continue", "restart")
+                    return
+                self.tv.restart_id = self.item["id"] if action == "restart" else None
                 self.tv.resume_label = self.text("resume")
                 self.tv.wanted = ("play", str(self.tv.file(self.item)))
                 self.go("live")
@@ -505,7 +512,11 @@ class TelevisionView:
             self.tile(
                 (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
             )
-            self.fit(cx, y, self.text("dismiss" if key == "busy" else key), 0.31 * self.w)
+            label = self.text("dismiss" if key == "busy" else key)
+            if key == "continue":
+                minutes, seconds = divmod(self.tv.position_ms(self.item["id"]) // 1000, 60)
+                label += f" {minutes} min {seconds:02d} s"
+            self.fit(cx, y, label, 0.31 * self.w)
         self.tile((x, y + 0.16 * self.h), (0.18 * self.w, 0.08 * self.h), ("#9f2438", False))
         self.label((x, y + 0.16 * self.h), self.text("back"), (21, FG))
 

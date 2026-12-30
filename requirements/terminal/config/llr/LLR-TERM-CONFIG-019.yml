@@ -70,7 +70,11 @@ text: |
   60 seconds within the playable range. Green shall pause or resume. Show
   elapsed and total minutes and seconds for four seconds after a jump or
   resume, and throughout a pause with a green Resume prompt. Allow skipping
-  while paused. Red shall exit playback. Optional weak deblocking shall
+  while paused. Red shall exit playback. On stop, including while paused,
+  remember the last displayed position locally per recording across restarts.
+  On the next play, offer resume at that time by default or start from the
+  beginning. Skip the choice for new recordings. Clear the saved position
+  on completion or deletion. Optional weak deblocking shall
   affect only playback of interlaced SD MPEG-2 luma before scaling.
   Remember TV programme volume separately from USB call volume. Mute at
   zero and preserve navigation sounds and the recorded stream.
@@ -113,7 +117,8 @@ verification: |
   Test both directions across hidden channels and list boundaries, logo and
   name fallback, volume priority and recording protection.
   Check jumps near both ends, pause, paused jumps, resume, overlay expiry
-  and red exit. Compare field rate with optional deblocking enabled.
+  and red exit. Verify resume and restart after reopening, independent saved
+  positions, cancellation, completion and deletion. Compare field rate with optional deblocking enabled.
   Check actual DVB tuning, guide and HDMI playback on a Pi. Compare output
   frame rate, late frames, player CPU and available render engine activity
   on the same sample. Verify playback without the accelerated library.
