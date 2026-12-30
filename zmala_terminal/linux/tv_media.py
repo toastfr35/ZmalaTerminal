@@ -22,6 +22,23 @@ def capture(station, destination):
     raise OSError("Storage reserve reached")
 
 
+class GrowingStream:
+    """Read TS packets near the live edge without signalling temporary EOF to PyAV."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        end = stream.seek(0, 2)
+        stream.seek(max(0, (end - 512 * 1024) // 188 * 188))
+
+    def read(self, size):
+        deadline = time.monotonic() + 8
+        while not (chunk := self.stream.read(size)):
+            if not size or time.monotonic() >= deadline:
+                return b""
+            time.sleep(0.04)
+        return chunk
+
+
 def decode(source):
     import av
     import tkinter as tk
@@ -131,6 +148,9 @@ def main(action, value, output=None):
         capture(data, Path(output))
     elif action == "watch":
         live(data)
+    elif action == "follow":
+        with Path(data).open("rb") as stream:
+            decode(GrowingStream(stream))
     elif action == "play":
         decode(data)
 
