@@ -26,15 +26,16 @@ class ConfirmationView:
         self.confirmation_signature = signature
         self.confirmation.delete('all')
         self.confirmation_images = []
-        header = 72 if scene else 0
+        s = getattr(self, 'ui_scale', 1)
+        header = round(72*s) if scene else 0
         if scene:
             scene.background(self.confirmation, width, height)
             scene.header(self.confirmation, width, self.confirmation_images)
         callback = self.model.state in (State.CONFIRM_CALLBACK, State.REQUESTING_CALLBACK)
         choices = self.model.state != State.REQUESTING_CALLBACK
         margin = max(24, min(64, round(height*.045)))
-        button_gap = 24
-        button_width = min(340, (width-2*margin-button_gap)//2)
+        button_gap = round(24*s)
+        button_width = min(round(340*s), (width-2*margin-button_gap)//2)
         rows = []
         if callback:
             rows.append((contact['name'], FG, 24, 'confirmation-name'))
@@ -43,7 +44,7 @@ class ConfirmationView:
                 rows.append((self.text('callback_requested' if cancelling else 'contact_unavailable'),
                              ACCENT if cancelling else RED, 22, 'confirmation-unavailable'))
         rows.append((self.confirmation_question, FG, 32, 'confirmation-question'))
-        scale = 1.0
+        scale = s
         while True:
             labels = [(self.text_renderer.photo(text, self.font_family, max(16, round(size*scale)),
                                                BG, color, max(100, width-2*margin), True), tag)
@@ -52,7 +53,7 @@ class ConfirmationView:
                                            BUTTON_GREEN, FG, max(100, button_width-32), True) if choices else None
             no = self.text_renderer.photo(self.text('no'), self.font_family, max(18, round(28*scale)),
                                           BUTTON_RED, FG, max(100, button_width-32), True) if choices else None
-            choice_height = max(64, yes.height()+24, no.height()+24) if choices else 0
+            choice_height = max(round(64*s), yes.height()+round(24*s), no.height()+round(24*s)) if choices else 0
             panel_height = margin+16+sum(label.height() for label, _ in labels)+8*(len(labels)-1)
             if choices:
                 panel_height += 24+choice_height

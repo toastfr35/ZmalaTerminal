@@ -93,6 +93,8 @@ class TelevisionView:
         self.images = []
         self.frames = {}
         self.art = {}
+        self.covers = {}
+        self.pictures = {}
         self.wake_after = self.due = 0
         self.power = None
 
@@ -353,7 +355,12 @@ class TelevisionView:
         self.w, self.h = self.app.root.winfo_width(), self.app.root.winfo_height()
         if self.w < 100:
             return
-        self.scale = min(self.w / 1280, self.h / 720)
+        scale = min(self.w / 1280, self.h / 720)
+        if getattr(self, "scale", None) != scale:
+            self.covers.clear()
+            self.pictures.clear()
+            self.frames.clear()
+        self.scale = scale
         self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
         tk.Misc.lift(self.canvas)
         self.canvas.delete("all")
@@ -388,18 +395,19 @@ class TelevisionView:
         self.index = min(self.index, len(rows) - 1)
         start = max(0, min(self.index - 3, len(rows) - 8))
         w, h = self.w, self.h
-        pitch = (h - 132) / 8
+        s = self.scale
+        pitch = (h - 132 * s) / 8
         cols, headers = {
             "channels": ((0.06, 0.24, 0.61, 1), ("", "", "now", "next")),
             "guide": ((0.22, 0.33, 0.46, 1), ("day", "start", "duration", "title")),
             "recordings": ((0.16, 0.32, 0.5, 1), ("channels", "start", "", "title")),
         }[self.page]
         for left, right, title in zip((0, *cols), cols, headers):
-            self.label(((left + right) * w / 2, 94), self.text(title), (21, MUTED))
+            self.label(((left + right) * w / 2, 94 * s), self.text(title), (21, MUTED))
         if self.page == "guide":
             self.day_cells(rows[start : start + 8], pitch)
         for index, row in enumerate(rows[start : start + 8], start):
-            y = 119 + (index - start) * pitch
+            y = 119 * s + (index - start) * pitch
             fill = ("#202226", "#2c2e32")[index % 2]
             if self.page == "channels":
                 shows = self.shows(row["id"])
@@ -428,35 +436,35 @@ class TelevisionView:
                     row["title"],
                 ]
             self.canvas.create_rectangle(
-                0.22 * w if self.page == "guide" else 12,
+                0.22 * w if self.page == "guide" else 12 * s,
                 y,
-                w - 20,
-                y + pitch - 4,
+                w - 20 * s,
+                y + pitch - 4 * s,
                 fill=fill,
                 outline=ACCENT if index == self.index else "",
-                width=3 * SELECTION_WEIGHT,
+                width=3 * s * SELECTION_WEIGHT,
             )
             for left, right, value in zip((0, *cols), cols, values):
                 if left:
-                    self.canvas.create_line(w * left, y + 3, w * left, y + pitch - 7, fill=NIGHT)
-                x, width = (left + right) * w / 2, w * (right - left) - 24
+                    self.canvas.create_line(w * left, y + 3 * s, w * left, y + pitch - 7 * s, fill=NIGHT)
+                x, width = (left + right) * w / 2, w * (right - left) - 24 * s
                 station = (self.page == "channels" and left == cols[0]) or (
                     self.page == "recordings" and not left
                 )
-                if station and self.logo(value, x, y + pitch / 2, width, pitch - 16):
+                if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
                     continue
                 self.fit(x, y + pitch / 2, value, width)
             if self.page == "guide" and any(
                 r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
             ):
-                self.picture((w - 64, y + pitch / 2), self.tape, (59, 34))
+                self.picture((w - 64 * s, y + pitch / 2), self.tape, (59 * s, 34 * s))
         if len(rows) > 8:
             self.canvas.create_line(
-                w - 9,
-                120 + 8 * pitch * start / len(rows),
-                w - 9,
-                120 + 8 * pitch * (start + 8) / len(rows),
-                width=7,
+                w - 9 * s,
+                120 * s + 8 * pitch * start / len(rows),
+                w - 9 * s,
+                120 * s + 8 * pitch * (start + 8) / len(rows),
+                width=7 * s,
                 fill=ACCENT,
                 capstyle="round",
             )
@@ -464,13 +472,16 @@ class TelevisionView:
     def day_cells(self, rows, pitch):
         from itertools import groupby
 
-        y = 119
+        s = self.scale
+        y = 119 * s
         for day, group in groupby(rows, lambda r: date_label(self.app.language, r[0])):
             shows = list(group)
             height = pitch * len(shows)
             fill = ("#192230", "#263949")[datetime.fromtimestamp(shows[0][0]).day % 2]
-            self.canvas.create_rectangle(12, y, 0.22 * self.w, y + height - 4, fill=fill, outline="")
-            self.fit(0.11 * self.w + 6, y + height / 2, day, 0.22 * self.w - 25)
+            self.canvas.create_rectangle(
+                12 * s, y, 0.22 * self.w, y + height - 4 * s, fill=fill, outline=""
+            )
+            self.fit(0.11 * self.w + 6 * s, y + height / 2, day, 0.22 * self.w - 25 * s)
             y += height
 
     def fit(self, x, y, text, width):
@@ -564,10 +575,10 @@ class TelevisionView:
         x = 18
         if self.page == "guide":
             name = self.tv.station(self.channel)["name"]
-            if self.logo(name, 73, 36, 110, 46):
+            if self.logo(name, 73 * self.scale, 36 * self.scale, 110 * self.scale, 46 * self.scale):
                 x = 152
             else:
-                self.fit(106, 36, name, 176)
+                self.fit(106 * self.scale, 36 * self.scale, name, 176 * self.scale)
                 x = 220
         self.app.scene.header(self.canvas, self.w, self.images, x)
 
@@ -578,7 +589,16 @@ class TelevisionView:
         )
 
     def picture(self, point, source, size):
-        photo = ImageTk.PhotoImage(source.resize(tuple(map(int, size))))
+        dimensions = tuple(map(int, size))
+        key = (id(source), dimensions)
+        photo = self.pictures.get(key)
+        if photo is None:
+            photo = ImageTk.PhotoImage(source.resize(dimensions))
+            # Keep small row logos and badges, never a whole set of large tuning screens.
+            if dimensions[0] * dimensions[1] <= 40000:
+                if len(self.pictures) >= 64:
+                    self.pictures.pop(next(iter(self.pictures)))
+                self.pictures[key] = photo
         self.images.append(photo)
         self.canvas.create_image(*point, image=photo)
 
@@ -595,6 +615,10 @@ class TelevisionView:
 
     def cover(self, point, source, size):
         width, height = map(int, size)
+        key = (id(source), width, height)
+        if key in self.covers:
+            self.canvas.create_image(*point, image=self.covers[key])
+            return
         radius = round(20 * self.scale)
         mask = Image.new("L", (width * 3, height * 3))
         ImageDraw.Draw(mask).rounded_rectangle(
@@ -602,7 +626,8 @@ class TelevisionView:
         )
         artwork = source.resize((width, height))
         artwork.putalpha(mask.resize(artwork.size, Image.Resampling.LANCZOS))
-        self.picture(point, artwork, artwork.size)
+        self.covers[key] = ImageTk.PhotoImage(artwork)
+        self.canvas.create_image(*point, image=self.covers[key])
 
     def tile(self, centre, size, style):
         width, height = map(int, size)

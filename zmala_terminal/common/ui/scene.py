@@ -23,11 +23,15 @@ def date_label(language, seconds):
     return f"{days[date.weekday()]} {date.day} {months[date.month - 1]}"
 
 
-def transparent(widget, image):
+def transparent(widget, image, scale=1):
     """Remove the black matte from the existing shaped text and status icons."""
     raw = widget.tk.call(str(image), "data", "-format", "png")
     icon = Image.open(BytesIO(raw)).convert("RGBA")
     icon.putalpha(icon.convert("L").point(lambda n: min(255, n * 8)))
+    if scale != 1:
+        icon = icon.resize(
+            (round(icon.width * scale), round(icon.height * scale)), Image.Resampling.LANCZOS
+        )
     return ImageTk.PhotoImage(icon)
 
 
@@ -60,35 +64,38 @@ class Scene:
         canvas.create_image(-x, -y, image=self.backdrop, anchor="nw", tags="linen")
 
     def header(self, canvas, width, images, x=18):
+        scale = getattr(self.app, "ui_scale", 1)
         now = time.time()
         canvas.create_text(
-            x,
-            36,
+            x * scale,
+            36 * scale,
             anchor="w",
             text=date_label(self.app.language, now) + datetime.fromtimestamp(now).strftime("    %H:%M"),
             fill=FG,
-            font=("DejaVu Sans", -20, "bold"),
+            font=("DejaVu Sans", -round(20 * scale), "bold"),
         )
         source = self.app.connectivity
-        offset = width - self.app.status_width - 18
+        offset = width - (self.app.status_width + 18) * scale
         for item in source.find_all():
             points = source.coords(item)
             style = {
                 key: source.itemcget(item, key) for key in ("anchor",) if source.type(item) != "polygon"
             }
             if source.type(item) == "image":
-                photo = transparent(source, source.itemcget(item, "image"))
+                photo = transparent(source, source.itemcget(item, "image"), scale)
                 images.append(photo)
-                canvas.create_image(offset + points[0], 12 + points[1], image=photo, **style)
+                canvas.create_image(
+                    offset + points[0] * scale, (12 + points[1]) * scale, image=photo, **style
+                )
             elif source.type(item) == "polygon":
                 canvas.create_polygon(
-                    *[v + (offset if i % 2 == 0 else 12) for i, v in enumerate(points)],
+                    *[v * scale + (offset if i % 2 == 0 else 12 * scale) for i, v in enumerate(points)],
                     fill=source.itemcget(item, "fill"),
                 )
             elif source.type(item) == "text":
                 canvas.create_text(
-                    offset + points[0],
-                    12 + points[1],
+                    offset + points[0] * scale,
+                    (12 + points[1]) * scale,
                     text=source.itemcget(item, "text"),
                     fill=source.itemcget(item, "fill"),
                     **style,
@@ -141,7 +148,9 @@ class Scene:
             if video
             else (app.title, app.name, app.subtitle, app.ringing_answer, app.ringing_decline)
         )
-        self.canvas.place(x=0, y=0, width=width, height=72 if video else height)
+        self.canvas.place(
+            x=0, y=0, width=width, height=round(72 * getattr(app, "ui_scale", 1)) if video else height
+        )
         tk.Misc.lift(self.canvas, app.body)
         self.canvas.delete("all")
         self.images.clear()

@@ -33,7 +33,7 @@ wifi_mode=connect
 ssh_interface=eth0
 splash=yes
 framing=yes
-display_mode=1280x720
+display_mode=1080p50
 argon_one=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -47,7 +47,7 @@ while [ "$#" -gt 0 ]; do
         --display-mode) display_mode=${2:?Missing display mode}; shift 2 ;;
         --argon-one) argon_one=1; shift ;;
         --help)
-            echo 'sudo ./install.sh [--user zmala] [--ssh-interface eth0] [--display-mode 1280x720|1920x1080|auto] [--no-splash] [--without-framing]'
+            echo 'sudo ./install.sh [--user zmala] [--ssh-interface eth0] [--display-mode 1080p50|1280x720|1920x1080|auto] [--no-splash] [--without-framing]'
             echo 'Standard image: hostname, login and password are zmala; --user is optional.'
             echo 'Fresh installation: pair remote, scan Wi-Fi QR, then scan server QR. No terminal ID is assigned here.'
             echo 'Add --argon-one for call-only Argon ONE Pi 4 V2 fan control.'
@@ -87,7 +87,7 @@ if id "$task_user" >/dev/null 2>&1 && [ "$(id -u "$task_user")" -eq 0 ]; then
     echo 'Terminal must not run as root' >&2; exit 1
 fi
 case "$wifi_mode" in connect|existing-link) ;; *) echo 'Invalid Wi-Fi mode' >&2; exit 1 ;; esac
-case "$display_mode" in 1280x720|1920x1080|auto) ;; *) echo 'Invalid display mode' >&2; exit 1 ;; esac
+case "$display_mode" in 1080p50|1280x720|1920x1080|auto) ;; *) echo 'Invalid display mode' >&2; exit 1 ;; esac
 if [ "$argon_one" -eq 1 ] &&
     { systemctl is-active --quiet argononed.service || systemctl is-enabled --quiet argononed.service 2>/dev/null; }; then
     echo 'Argon vendor daemon is already installed. Resolve the competing fan controller before using --argon-one.' >&2

@@ -1,7 +1,7 @@
 # @test T-LLT-048
 # @requirements LLR-TERM-NAV-005, LLR-TERM-CONFIG-020, LLR-TERM-MAINT-028, LLR-TERM-UI-014, LLR-TERM-UI-015, LLR-TERM-UI-016, LLR-TERM-UI-017, LLR-TERM-UI-019, LLR-TERM-UI-024, LLR-TERM-HISTORY-016, LLR-TERM-HISTORY-022
 # @environment portable
-# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws.
+# @plan Check shared linen, clock, unread badge and a video-safe header. Record drawing calls at small and full-HD dimensions; check the selected-to-adjacent portrait size ratio, in-frame contact labels, portrait margins, localized rounded affirmative/negative controls, settings-only chrome and serial footer. Inject Pango to verify unchanged Unicode text and bounded shaping; force a tall translated settings label to check minimum-font ellipsis and intact combining marks. Check the compositor bypass applies only to the named television window. Test absolute carousel deadlines under delayed frames. Exercise real carousel composition with recording widgets, controlled shaped-label metrics and image failures; assert pending/missed badges, logo restoration, bounded labels and placeholder/ringing redraws. Return to Full HD home and check scaled portraits and cleared ring geometry.
 # Check three-state contact colours, labels and symbols; expire a six-second live snapshot and confirm push remains callable only while fresh. Change presence at the same configuration version and assert redraws without reconfiguration.
 # Fit two-line status text beside a separate icon at selected/adjacent widths, including animation; force minimum-font overflow and check bounded ellipsis without splitting combining marks.
 # Draw incoming callback flags with controlled label metrics on selected/adjacent cards; check high-contrast banner, flag geometry, retained localized labels and no name/status layout changes.
@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[3]
 class ViewContractTests(unittest.TestCase):
     def test_scene_reserves_video_and_keeps_unread_badge(self):
         from zmala_terminal.common.ui.scene import Scene, State
-        app = Mock(closed=False, setup_stage=None, corner_notification_state=4)
+        app = Mock(closed=False, ui_scale=1, setup_stage=None, corner_notification_state=4)
         app.root.winfo_width.return_value = 1280
         app.root.winfo_height.return_value = 720
         app.model.state = State.HOME
@@ -193,6 +193,15 @@ class ViewContractTests(unittest.TestCase):
         view.text_renderer.photo.side_effect = lambda *args: Mock(height=lambda: 20)
         view.draw_avatar(person)
         self.assertTrue(any(c.kwargs.get('tags') == 'ring-phone' for c in view.avatar.create_image.call_args_list))
+
+        view.model.state = State.HOME
+        view.ui_scale = 1.5
+        view.avatar.winfo_width.return_value = 1920
+        view.avatar.winfo_height.return_value = 900
+        view.draw_avatar(person)
+        self.assertIsNone(view.ring_geometry)
+        view.animate_ringing(1e10)
+        self.assertEqual(view.portrait_animation_target, (person['id'], 600))
 
     def test_absolute_frame_deadlines_skip_missed_frames_without_drift(self):
         motion = CarouselMotion([1, 2, 3], 0, 1, 10)
