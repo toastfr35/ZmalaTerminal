@@ -46,7 +46,6 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         if Path('/usr/lib/zmala/role').is_file() or Path('/dev/dvb').exists():
             from zmala_terminal.common.ui.television import TelevisionView
             self.television = TelevisionView(self)
-            self.television.show_startup()
         self.start_services()
 
     def create_window(self, fullscreen):
@@ -150,6 +149,11 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
     def start_services(self):
         self.restore_tv_capabilities()
         cached = self.configuration.cached() if self.configuration else None
+        if getattr(self, 'television', None):
+            if cached and self.television.tv.enabled:
+                self.language = cached.get('language', self.language)
+                self.font_family = font_family(self.language, self.available_fonts)
+            self.television.show_startup()
         if cached and self.update_client.locked:
             self.pending_config = cached
             self.language = cached.get("language", "en")
