@@ -4,6 +4,7 @@ from collections import deque
 import ctypes
 import json
 import mmap
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -153,7 +154,8 @@ class VideoDisplay:
 class Deinterlacer:
     """Filter interlaced material at source size before the GPU scales it."""
 
-    def __init__(self):
+    def __init__(self, deblock=False):
+        self.deblock = deblock
         self.graph = None
         self.format = None
 
@@ -171,7 +173,15 @@ class Deinterlacer:
             filter_node = graph.add("bwdif", f"mode={mode}:parity=auto")
             sink = graph.add("buffersink")
             source.link_to(filter_node)
-            filter_node.link_to(sink)
+            if self.deblock and frame.height <= 576 and frame.width <= 720:
+                clean = graph.add(
+                    "deblock", "filter=weak:block=8:planes=1:alpha=0.016:beta=0.02:gamma=0.02:delta=0.02"
+                )
+                filter_node.link_to(clean)
+                clean.link_to(sink)
+                print("TV SD MPEG-2 deblocking enabled", file=sys.stderr)
+            else:
+                filter_node.link_to(sink)
             graph.configure()
             self.graph = graph
             self.format = signature
@@ -301,27 +311,10 @@ def playback_pcm(data, percent):
     return (samples * (10 ** (gain_db(percent) / 20))).astype("<i2").tobytes()
 
 
-def decode(source, volume_fd=None):
-    started = time.monotonic()
-    import av
-    import numpy  # noqa: F401 - initialise before playback to avoid a stall on first adjustment
-    import tkinter as tk
-
-    root = tk.Tk()
-    root.title(PLAYBACK_TITLE)
-    root.overrideredirect(True)
-    width, height = root.winfo_screenwidth(), root.winfo_screenheight()
-    print(f"TV display: {width}x{height}", file=sys.stderr)
-    # Prepare the GPU off-screen before audio starts, leaving the channel logo visible.
-    root.geometry(f"{width}x{height}+{width}+0")
-    root.configure(bg="black")
-    root.update()
-    display = VideoDisplay(root)
-    volume = PlaybackVolume(root, volume_fd)
-    deinterlacer = Deinterlacer()
+def open_audio():
     from zmala_terminal.linux.action_sounds import hdmi_playback_device
 
-    audio = subprocess.Popen(
+    return subprocess.Popen(
         [
             "aplay",
             "-q",
@@ -341,71 +334,147 @@ def decode(source, volume_fd=None):
         ],
         stdin=subprocess.PIPE,
     )
+
+
+def finish_audio(audio, interrupt):
+    if interrupt and audio.poll() is None:
+        audio.kill()
+    close_audio_input(audio)
+    try:
+        audio.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        audio.kill()
+        audio.wait()
+
+
+def play_segment(media, display, volume, controls, origin, target, started):
+    """Run until EOF or a control change. Never reuse queued sound or filter history after a seek."""
+    import av
+
+    root = display.root
+    deinterlacer = Deinterlacer(
+        os.getenv("ZMALA_TV_DEBLOCK") == "1"
+        and media.streams.video
+        and media.streams.video[0].codec_context.name == "mpeg2video"
+        and "deblock" in av.filter.filters_available
+    )
     resample = av.AudioResampler(format="s16", layout="stereo", rate=48000)
     stats = PlaybackStats()
     first = None
+    audio = None if controls and controls.paused else open_audio()
+    finished = False
     try:
-        # Playback never seeks. Avoid scanning the tail of partial DVB recordings.
+        for packet in ordered_packets(media.demux(video=0, audio=0)):
+            try:
+                frames = packet.decode()
+                if display.gpu and packet.stream.type == "video":
+                    frames = [output for raw in frames for output in deinterlacer.frames(raw)]
+            except av.error.InvalidDataError:
+                continue
+            for frame in frames:
+                is_audio = isinstance(frame, av.AudioFrame)
+                if target is not None and (frame.time is None or frame.time < target):
+                    continue
+                if controls and controls.paused and is_audio:
+                    continue
+                if frame.time is not None:
+                    timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
+                    now = time.monotonic()
+                    if first is None or abs(first + timestamp - now) > 2:
+                        first = now - timestamp
+                    delay = first + timestamp - now
+                    if not is_audio and delay < -0.15:
+                        stats.late += 1
+                        continue
+                    if delay > 0:
+                        time.sleep(delay)
+                volume.refresh()
+                if isinstance(frame, av.AudioFrame):
+                    if audio.poll() is None:
+                        for chunk in resample.resample(frame):
+                            try:
+                                pcm = bytes(chunk.planes[0])[: chunk.samples * 4]
+                                audio.stdin.write(playback_pcm(pcm, volume.percent))
+                            except BrokenPipeError:
+                                break
+                    continue
+                if controls:
+                    if frame.time is not None:
+                        controls.position = max(0, frame.time - origin)
+                    controls.draw()
+                if stats.previous is None:
+                    root.geometry("+0+0")
+                    root.update_idletasks()
+                display.show(frame)
+                root.update()
+                if stats.previous is None:
+                    print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
+                stats.present()
+                if controls and (controls.paused or controls.poll()):
+                    root.update()
+                    return True
+            # DVB recordings may end with video packets after the audio stream drains.
+            if audio and packet.stream.type == "audio" and not packet.size:
+                close_audio_input(audio)
+        finished = True
+        return False
+    finally:
+        if audio:
+            finish_audio(audio, not finished)
+
+
+def decode(source, volume_fd=None, resume=None):
+    started = time.monotonic()
+    import av
+    import numpy  # noqa: F401 - initialise before playback to avoid a stall on first adjustment
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.title(PLAYBACK_TITLE)
+    root.overrideredirect(True)
+    width, height = root.winfo_screenwidth(), root.winfo_screenheight()
+    print(f"TV display: {width}x{height}", file=sys.stderr)
+    # Prepare the GPU off-screen before audio starts, leaving the channel logo visible.
+    root.geometry(f"{width}x{height}+{width}+0")
+    root.configure(bg="black")
+    root.update()
+    display = VideoDisplay(root)
+    volume = PlaybackVolume(root, volume_fd)
+    try:
         with av.open(
             source,
             format="mpegts",
             options={
                 "probesize": "1000000",
                 "analyzeduration": "500000" if source == "pipe:0" else "2000000",
-                "skip_estimate_duration_from_pts": "1",
+                "skip_estimate_duration_from_pts": "0" if resume else "1",
                 "merge_pmt_versions": "1",
             },
         ) as media:
-            for packet in ordered_packets(media.demux(video=0, audio=0)):
-                try:
-                    frames = packet.decode()
-                    if display.gpu and packet.stream.type == "video":
-                        frames = [output for raw in frames for output in deinterlacer.frames(raw)]
-                except av.error.InvalidDataError:
-                    continue
-                for frame in frames:
-                    is_audio = isinstance(frame, av.AudioFrame)
-                    if frame.time is not None:
-                        timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
-                        now = time.monotonic()
-                        if first is None or abs(first + timestamp - now) > 2:
-                            first = now - timestamp
-                        delay = first + timestamp - now
-                        if not is_audio and delay < -0.15:
-                            stats.late += 1
-                            continue
-                        if delay > 0:
-                            time.sleep(delay)
-                    volume.refresh()
-                    if isinstance(frame, av.AudioFrame):
-                        if audio.poll() is None:
-                            for chunk in resample.resample(frame):
-                                try:
-                                    pcm = bytes(chunk.planes[0])[: chunk.samples * 4]
-                                    audio.stdin.write(playback_pcm(pcm, volume.percent))
-                                except BrokenPipeError:
-                                    break
-                        continue
-                    if stats.previous is None:
-                        root.geometry("+0+0")
-                        root.update_idletasks()
-                    display.show(frame)
-                    root.update()
-                    if stats.previous is None:
-                        print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
-                    stats.present()
-                # DVB recordings may end with video packets after the audio stream drains.
-                if packet.stream.type == "audio" and not packet.size:
-                    close_audio_input(audio)
+            origin = (media.start_time or 0) / av.time_base
+            controls = None
+            if resume:
+                from zmala_terminal.linux.recording_controls import RecordingControls
+
+                controls = RecordingControls(
+                    root, (media.duration or 0) / av.time_base, resume, sys.stdin.fileno()
+                )
+            target = None
+            while play_segment(media, display, volume, controls, origin, target, started):
+                if controls.paused:
+                    while not controls.poll():
+                        volume.refresh()
+                        if volume.canvas is not None and volume.canvas.winfo_ismapped():
+                            volume.canvas.place_configure(rely=0.53)
+                        root.update()
+                        time.sleep(0.03)
+                started = time.monotonic()
+                target = origin + controls.position
+                # MPEG-TS seeks can land between keyframes. Decode a short lead-in silently.
+                media.seek(int(max(origin, target - 2) * av.time_base), backward=True)
     finally:
         volume.close()
         display.close()
-        close_audio_input(audio)
-        try:
-            audio.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            audio.kill()
-            audio.wait()
         root.destroy()
 
 
@@ -463,7 +532,7 @@ def main(action, value, output=None, volume_fd=None):
         with Path(data).open("rb") as stream:
             decode(GrowingStream(stream), volume_fd)
     elif action == "play":
-        decode(data, volume_fd)
+        decode(data, volume_fd, output or None)
 
 
 if __name__ == "__main__":

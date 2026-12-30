@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -413,6 +413,52 @@ class TelevisionTests(unittest.TestCase):
         with patch('time.time', return_value=200):
             view.draw_tuning(station)
         self.assertEqual(view.fit.call_args.args[2], 'Later')
+
+    def test_saved_recording_routes_green_and_arrows_but_red_exits(self):
+        from zmala_terminal.common.television import Television
+        from zmala_terminal.common.ui.television import TelevisionView
+        with tempfile.TemporaryDirectory() as directory:
+            view = TelevisionView.__new__(TelevisionView)
+            view.app, view.tick = Mock(language='fr'), Mock()
+            view.app.model.state = State.HOME
+            view.tv = Television(Path(directory))
+            view.tv.state['enabled'] = True
+            view.dialog, view.choice, view.card = ('play', 'delete'), 0, 1
+            view.item = dict(id='sample')
+            view.select()
+            self.assertEqual(view.tv.resume_label, 'Reprendre')
+            player = view.tv.display_owner = Mock()
+            player.poll.return_value = None
+            for key in ('right', 'green', 'left', 'green'):
+                self.assertTrue(view.press(key))
+                self.assertEqual(view.page, 'live')
+            view.press('red')
+            self.assertIsNone(view.tv.wanted)
+            self.assertEqual(view.page, 'home')
+            self.assertEqual([call.args[0] for call in player.stdin.write.call_args_list],
+                             [b'>', b'p', b'<', b'p'])
+
+    def test_recording_progress_pause_bounds_and_expiry(self):
+        from zmala_terminal.linux import recording_controls as rc
+        root = Mock()
+        root.winfo_screenwidth.return_value = 1280
+        self.assertEqual(rc.minutes(3661.5), '61 min 01 s')
+        with patch.object(rc.os, 'set_blocking'), patch.object(rc.os, 'read') as read, \
+                patch.object(rc.tk, 'Canvas'), patch.object(rc.tk.Misc, 'lift'), \
+                patch.object(rc.time, 'monotonic') as clock:
+            clock.return_value = 0
+            controls = rc.RecordingControls(root, 150, 'Resume', 7)
+            read.side_effect = [b'>', b'p', b'>>', b'<', b'<<', b'p']
+            for position, paused in [(60,False), (60,True), (149,True), (89,True), (0,True), (0,False)]:
+                self.assertTrue(controls.poll())
+                self.assertEqual((controls.position, controls.paused), (position, paused))
+                if paused:
+                    clock.return_value += 10
+                    controls.draw()
+                    controls.canvas.place_forget.assert_not_called()
+            clock.return_value += 4
+            controls.draw()
+            controls.canvas.place_forget.assert_called_once()
 
     def test_resume_live_after_call(self):
         from zmala_terminal.common.television import Television

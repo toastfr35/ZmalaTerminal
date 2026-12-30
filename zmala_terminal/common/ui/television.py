@@ -30,6 +30,7 @@ TEXT = {
     "planned": ("Leave as planned", "Maintenir la programmation"),
     "delete": ("Delete", "Supprimer"),
     "play": ("Play", "Lire"),
+    "resume": ("Resume", "Reprendre"),
     "back": ("Back", "Retour"),
     "return_tv": ("Back to TV", "Retour à la TV"),
     "now": ("Now", "En ce moment"),
@@ -165,6 +166,8 @@ class TelevisionView:
                 self.go("home")
         elif button == "red":
             self.back()
+        elif self.page == "live" and self.tv.wanted and self.tv.wanted[0] == "play":
+            self.tv.recording_button(button)
         elif button in ("left", "right"):
             step = 1 if button == "right" else -1
             if self.dialog:
@@ -228,6 +231,7 @@ class TelevisionView:
             elif action in ("delete", "cancel"):
                 self.tv.remove(self.item, action == "cancel")
             elif action == "play":
+                self.tv.resume_label = self.text("resume")
                 self.tv.wanted = ("play", str(self.tv.file(self.item)))
                 self.go("live")
             return

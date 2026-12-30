@@ -47,6 +47,7 @@ class Television:
         self.viewer = None
         self.display_owner = self.previous_output = None
         self.volume_file = None
+        self.resume_label = "Resume"
         self.volume_visible = False
         self.process = None
         self.task = None
@@ -245,6 +246,8 @@ class Television:
                 pass
             finally:
                 if process is self.display_owner:
+                    if process.stdin:
+                        process.stdin.close()
                     self.restore_display(keep_display=keep_display)
 
     @property
@@ -284,6 +287,15 @@ class Television:
         self.terminate(self.process)
         self.process = self.task = self.active = self.running = None
 
+    def recording_button(self, button):
+        player = self.display_owner
+        command = {"left": b"<", "right": b">", "green": b"p"}.get(button)
+        if command and player and player.stdin and player.poll() is None:
+            try:
+                player.stdin.write(command)
+            except BrokenPipeError:
+                pass  # The last frame can finish between polling and writing.
+
     def worker(self, action, data, output=None):
         args = [sys.executable, "-m", "zmala_terminal.linux.tv_media", action, json.dumps(data)]
         if output:
@@ -300,7 +312,11 @@ class Television:
             self.write_volume()
             fd = self.volume_file.fileno()
             self.display_owner = subprocess.Popen(
-                [*args, "", str(fd)], start_new_session=True, pass_fds=(fd,)
+                [*args, self.resume_label if action == "play" else "", str(fd)],
+                start_new_session=True,
+                stdin=subprocess.PIPE if action == "play" else None,
+                bufsize=0,
+                pass_fds=(fd,),
             )
         except OSError:
             self.restore_display()

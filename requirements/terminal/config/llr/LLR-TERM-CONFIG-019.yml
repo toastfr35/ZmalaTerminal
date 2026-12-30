@@ -15,6 +15,8 @@ references:
   type: file
 - path: zmala_terminal/linux/media/video/tv-display.c
   type: file
+- path: zmala_terminal/linux/recording_controls.py
+  type: file
 - path: zmala_terminal/linux/tv_media.py
   type: file
 - path: zmala_terminal/linux/tv_power.py
@@ -64,6 +66,12 @@ text: |
   active recordings and recorded playback. During tuning show the selected
   logo or channel name on a dark background until video starts. Show the
   current programme title beneath it when available.
+  For saved recordings, left and right shall skip backward and forward by
+  60 seconds within the playable range. Green shall pause or resume. Show
+  elapsed and total minutes and seconds for four seconds after a jump or
+  resume, and throughout a pause with a green Resume prompt. Allow skipping
+  while paused. Red shall exit playback. Optional weak deblocking shall
+  affect only playback of interlaced SD MPEG-2 luma before scaling.
   Remember TV programme volume separately from USB call volume. Mute at
   zero and preserve navigation sounds and the recorded stream.
   Release playback for incoming calls and return
@@ -104,6 +112,8 @@ verification: |
   calls and recovery, same-channel viewing and different-channel conflicts.
   Test both directions across hidden channels and list boundaries, logo and
   name fallback, volume priority and recording protection.
+  Check jumps near both ends, pause, paused jumps, resume, overlay expiry
+  and red exit. Compare field rate with optional deblocking enabled.
   Check actual DVB tuning, guide and HDMI playback on a Pi. Compare output
   frame rate, late frames, player CPU and available render engine activity
   on the same sample. Verify playback without the accelerated library.
