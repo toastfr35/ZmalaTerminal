@@ -89,6 +89,15 @@ class TelevisionView:
         self.wake_after = self.due = 0
         self.power = None
 
+    def configured(self):
+        app = self.app
+        return bool(app.configuration and not app.setup_stage and not app.update_client.locked)
+
+    def show_startup(self):
+        if self.tv.enabled and self.configured():
+            self.draw()
+            self.app.root.update_idletasks()
+
     def text(self, key):
         return phrase(self.app.language, key)
 
@@ -254,10 +263,9 @@ class TelevisionView:
         self.due = time.monotonic() + 0.25
         available = (
             app.model.state == State.HOME
-            and not app.setup_stage
+            and self.configured()
             and not app.settings_open
             and not app.settings_hold.capturing
-            and bool(app.model.config)
         )
         if tv.wanted and available:
             app.action_sounds.cancel()

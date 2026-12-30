@@ -46,6 +46,7 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         if Path('/usr/lib/zmala/role').is_file() or Path('/dev/dvb').exists():
             from zmala_terminal.common.ui.television import TelevisionView
             self.television = TelevisionView(self)
+            self.television.show_startup()
         self.start_services()
 
     def create_window(self, fullscreen):
