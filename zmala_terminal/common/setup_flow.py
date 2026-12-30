@@ -6,7 +6,7 @@ import time
 from zmala_terminal.common.model import State, TerminalModel
 from zmala_terminal.common.provisioning import parse_wifi, parse_server
 from zmala_terminal.common.wifi import connect_wifi, forget_wifi
-from zmala_terminal.common.server_activation import ACTIVE, ACTIVATION_QR, activate_server, activation_available
+from zmala_terminal.common.server_activation import activate_server, activation_available
 from zmala_terminal.common.server_page import ServerPage, service_running
 from zmala_terminal.common.setup_feedback import MESSAGES, WifiSetupError
 
@@ -41,9 +41,6 @@ class ProvisioningFlow:
                 self.render()
             elif max(0, math.ceil(self.setup_continue_at - now)) != self.setup_confirmation_seconds:
                 self.draw_wifi_confirmation()
-        if self.setup_stage == 'server' and ACTIVE.is_file() and activation_available(ACTIVATION_QR):
-            self.begin_server_activation()
-            return
         if self.setup_stage in ('wifi', 'server') and not self.scanner and not self.setup_busy and now > self.setup_error_until:
             self.start_scanner()
 

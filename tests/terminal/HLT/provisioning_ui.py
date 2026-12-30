@@ -1,7 +1,7 @@
 # @test T-HLT-010
 # @requirements HLR-TERM-SETUP-020, HLR-TERM-SETUP-021, HLR-TERM-MAINT-011
 # @environment display
-# @plan Connect the real setup controller and UI to an isolated HTTP service. Scan valid/invalid enrollment payloads over the existing test network; assert English setup prompts, the Wi-Fi success interval, canonical enrollment and camera cleanup. Execute a leased shell job, then cancel and confirm reset and reopen the profile to check persistent scoped cleanup. This does not test an actual Wi-Fi join.
+# @plan Connect the real setup controller and UI to an isolated HTTP service. Scan valid/invalid enrollment payloads over the existing test network; assert English setup prompts, the Wi-Fi success interval, canonical enrollment and camera cleanup. Execute a leased shell job, then cancel and confirm reset and reopen the profile to check persistent scoped cleanup. After reset, simulate a locally activated combined appliance and enroll with an explicit peer QR. This does not test an actual Wi-Fi join.
 # Feed compact Base45 enrollment for the isolated peer through the setup controller.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
@@ -15,7 +15,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 ROOT = (Path(__file__).resolve().parents[3] / 'zmala_terminal')
 sys.path.insert(0, str(ROOT.parent))
-from zmala_terminal.common import main as main
+from zmala_terminal.common import main as main, server_activation
 from zmala_terminal.common.localization import LANGUAGES, font_family
 from zmala_terminal.common.local_settings import FIELDS
 from zmala_terminal.common.model import State
@@ -198,9 +198,24 @@ with http_server_fixture() as server:
         assert not app.missed_calls_store.path.exists() and not app.model.missed_calls
         assert app.enrollment.value == {'version': 1, 'language': app.language}
         assert not any(child.winfo_class() in ('Button','TButton') for parent in [app.root,app.home,app.body] for child in parent.winfo_children())
+        for timer in app.root.tk.call('after', 'info'):
+            app.root.after_cancel(timer)
         app.close()
         app = main.Terminal(profile='onboard-verification')
         assert app.setup_stage == 'wifi', 'Reset did not survive reopening with a legacy bootstrap present'
+        app.qr_found('WIFI:T:WPA;S:Test;P:test12345;;')
+        wait(lambda: app.setup_stage == 'wifi_ready')
+        is_file = Path.is_file
+        def combined_file(path):
+            return path in (server_activation.ACTIVE, server_activation.HELPER) or is_file(path)
+
+        with patch.object(Path, 'is_file', combined_file), patch.object(app, 'begin_server_activation') as local:
+            app.update_setup_display(app.setup_continue_at)
+            assert app.title.cget('text') == 'Scan the server QR code'
+            app.qr_found(server_qr)
+            local.assert_not_called()
+        wait(lambda: app.setup_stage is None)
+        assert app.enrollment.value['bootstrap']['server_url'] == base
         print('Stable camera repaint, five-second Wi-Fi confirmation, 95 confirmation/reset translations, QR setup, console, idle-only gesture and persistent reset passed.')
     finally:
         if app:

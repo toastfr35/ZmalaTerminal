@@ -1,7 +1,7 @@
 # @test T-LLT-068
 # @requirements LLR-TERM-SETUP-027, LLR-TERM-SETUP-028, LLR-TERM-SETUP-030, LLR-TERM-SETUP-033, LLR-TERM-SETUP-034, LLR-TERM-SETUP-035
 # @environment portable
-# @plan Run reset and QR enrollment orchestration using temporary profile files, queued fake workers and mocked Wi-Fi/native boundaries. Assert reset invalidates old work before resource shutdown and clears only owned state, calls block reset, QR duplicate/busy/pairing gates suppress requests, and server validation is non-persistent until a current-generation success reaches the UI. Verify failure logs omit scanned secrets and pending Wi-Fi cleanup precedes camera acquisition.
+# @plan Run reset and QR enrollment orchestration using temporary profile files, queued fake workers and mocked Wi-Fi/native boundaries. Assert reset invalidates old work before resource shutdown and clears only owned state, calls block reset, QR duplicate/busy/pairing gates suppress requests, and server validation is non-persistent until a current-generation success reaches the UI. Verify that a previous local server activation cannot bypass server QR selection after Wi-Fi confirmation or on restart. Verify failure logs omit scanned secrets and pending Wi-Fi cleanup precedes camera acquisition.
 # @pass All state, order and privacy assertions pass without altering actual Wi-Fi profiles, files outside the temporary profile, or device enrollment.
 from pathlib import Path
 import queue
@@ -9,7 +9,8 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import Mock, patch
-from zmala_terminal.common import setup_flow
+from zmala_terminal.common import setup_flow, server_activation
+from zmala_terminal.common.provisioning import Enrollment
 from zmala_terminal.common.model import TerminalModel, State
 from tests.terminal.LLT import test_setup_ownership
 
@@ -53,6 +54,26 @@ class EnrollmentLifecycleTests(unittest.TestCase):
             f.remote_test.reset.assert_called_once(); f.start_scanner.assert_called_once(); f.missed_calls_store.clear.assert_called_once()
             f.model.state=State.IN_CALL; f.factory_reset(); self.assertEqual(f.generation,2)
             f.pairing_status.reset.assert_called_once()
+
+    def test_combined_reset_requires_server_qr_after_wifi_and_reopening(self):
+        flow = self.flow()
+        flow.begin_server_activation = Mock()
+        with tempfile.TemporaryDirectory() as directory:
+            flow.enrollment = Enrollment(directory)
+            flow.enrollment.reset()
+            flow.setup_result(flow.generation, 'wifi', {'ssid': 'test'})
+            with patch.object(Path, 'is_file', return_value=True):
+                flow.update_setup_display(flow.setup_continue_at)
+                self.assertEqual(flow.setup_stage, 'server')
+                flow.begin_server_activation.assert_not_called()
+                flow.enrollment = Enrollment(directory)
+                flow.setup_stage = flow.enrollment.stage
+                flow.scanner = None
+                flow.update_setup_display(1)
+                flow.make_scanner.assert_called_once()
+                flow.begin_server_activation.assert_not_called()
+                flow.qr_found(server_activation.ACTIVATION_QR)
+                flow.begin_server_activation.assert_called_once()
 
     def test_qr_gates_duplicate_busy_cleanup_pairing_and_invalid_input(self):
         f=self.flow(); workers=[]

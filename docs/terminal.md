@@ -69,6 +69,9 @@ has completed. Enrollment then goes to the contact screen. Optional TV tests
 are available on the TV setup card in Settings and use the selected language.
 The user can reset the terminal from Settings → Maintenance after a separate confirmation.
 Reset removes this terminal profile's setup data but does not delete server accounts.
+After Wi-Fi setup, scan a fresh server QR even if the local server is running.
+To use a separate server, scan its private Terminal setup code. To use the
+built-in server on a combined image, scan the Activate Server card.
 Reset also forgets the terminal remote's Bluetooth bond and the pairing service's
 saved bond identity, followed by fresh pairing and button verification. The pairing
 service resumes interrupted removal before allowing pairing; unrelated Bluetooth
