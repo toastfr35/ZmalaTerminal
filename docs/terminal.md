@@ -1821,7 +1821,8 @@ Family calls carousel. Home always shows four fixed cards with a moving frame.
 The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
-* Chaînes TV opens the now-and-next guide directly. Eight alternating grey
+* Chaînes TV opens the now-and-next guide directly. Long now and next
+  titles end with an ellipsis before the column edge. Eight alternating grey
   rows show channel numbers, logos and the current and next programmes.
   Arrows scroll through all 21 stations and wrap at either end. The bar at
   the right marks the visible part of the list. Enter opens a choice of
@@ -1845,7 +1846,12 @@ and system information pages.
   For future programmes choose Enregistrer or Ne pas enregistrer. Existing
   bookings offer Annuler l’enregistrement or Maintenir l’enregistrement,
   defaulting to keep. Red dismisses the dialog without changes.
+* When two programmes overlap, a dialog shows the existing booking, its channel
+  and times. Only one programme can be recorded at once. Back-to-back bookings
+  are allowed.
 * Recordings lists programmes by descending start time with channel logos.
+  Use the red Back button at the bottom right, the remote's red button or Esc
+  to return to the TV home screen. The button also appears on an empty list.
   Dark yellow means scheduled, dark red means recording and dark green means
   completed. Each state also has a text label. Stopping and removing an
   in-progress sample requires confirmation.
