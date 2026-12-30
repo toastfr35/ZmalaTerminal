@@ -105,7 +105,11 @@ def live(station):
 def main(action, value, output=None):
     data = json.loads(value)
     if action == "scan":
-        write_json(output, scan())
+
+        def progress(done):
+            write_json(Path(output).with_suffix(".progress"), round(100 * done / 56))
+
+        write_json(output, scan(progress))
     elif action == "guide":
         try:
             existing = json.loads(Path(output).read_text(encoding="utf8"))

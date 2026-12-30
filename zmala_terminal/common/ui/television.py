@@ -51,6 +51,8 @@ TEXT = {
 
 
 def phrase(language, key):
+    if language == "fr" and key.startswith("Scanning "):
+        return key.replace("Scanning ", "Recherche ")
     if language == "fr" and key.endswith(" channels"):
         return key.split()[0] + " chaînes"
     return TEXT.get(key, (key, key))[language == "fr"]
@@ -64,6 +66,7 @@ def stamp(seconds):
 class TelevisionView:
     def __init__(self, app):
         self.app = app
+        self.tuner_present = Path("/dev/dvb/adapter0/frontend0").exists()
         self.tv = Television(app.enrollment.path.parent / "television")
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.clock = tk.Label(app.top, fg=FG, bg="black", font=("DejaVu Sans", -20, "bold"))
@@ -338,7 +341,7 @@ class TelevisionView:
                 titles = [s[2] for s in shows[:2]]
                 if shows and shows[0][0] > time.time():
                     titles.insert(0, "—")
-                values = [str(index + 1), row["name"], *(titles + ["—", "—"])[:2]]
+                values = [str(row.get("number") or "–"), row["name"], *(titles + ["—", "—"])[:2]]
             elif self.page == "guide":
                 begin, end, title = row
                 live = begin <= time.time()
@@ -400,6 +403,8 @@ class TelevisionView:
             y += height
 
     def fit(self, x, y, text, width):
+        if not text:
+            return
         item = self.canvas.create_text(x, y, text=text, fill=FG)
         for size in range(25, 10, -1):
             self.canvas.itemconfigure(item, font=("DejaVu Sans", -int(size * self.scale), "bold"))

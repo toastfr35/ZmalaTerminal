@@ -54,7 +54,11 @@ class ManagementLoop:
                     power.resume()
                 elif client and client.passive:
                     return  # An idle tick must not wake genuinely sleeping media.
-            power.set_mode((self.model.config or {}).get('usb_power', 'always_on'))
+            mode = (self.model.config or {}).get('usb_power', 'always_on')
+            # The Pi 4 switches the entire USB hub, including the tuner.
+            if getattr(self,'television',None) and self.television.tuner_present:
+                mode = 'always_on'
+            power.set_mode(mode)
             active = bool(self.setup_stage in USB_SETUP_STAGES or self.scanner or self.model.state in USB_CALL_STATES
                           or self.engine and self.engine.call or power.ringtone_preview_status in ('waiting', 'playing')
                           or power.playback_active)

@@ -63,10 +63,40 @@ def services(section):
 
 
 # @llr LLR-TERM-CONFIG-019
-def scan():
+def channel_numbers():
+    """Read the UK logical channel descriptor from the actual network table."""
+    numbers = {}
+    received = set()
+    for section in sections(16, 0, 0, 10):
+        if section[0] != 64:
+            continue
+        received.add(section[6])
+        data = section[12 + (number(section[8:10]) & 4095) : -4]
+        while len(data) >= 6:
+            size = number(data[4:6]) & 4095
+            for tag, value in descriptors(data[6 : 6 + size]):
+                if tag == 131:
+                    for offset in range(0, len(value) - 3, 4):
+                        sid = number(value[offset : offset + 2])
+                        numbers[sid] = number(value[offset + 2 : offset + 4]) & 1023
+            data = data[6 + size :]
+        if len(received) == section[7] + 1:
+            break
+    return numbers
+
+
+def lineup(channels, numbers):
+    for channel in channels:
+        channel["number"] = numbers.get(channel["id"])
+    return sorted(channels, key=lambda c: (c["number"] or 1024, c["name"]))
+
+
+def scan(progress):
     found = {}
+    numbers = {}
     for delivery in (3, 16):
         for channel in range(21, 49):
+            progress((0 if delivery == 3 else 28) + channel - 21)
             freq = (306 + 8 * channel) * 1000000
             with tuned(freq, delivery) as locked:
                 if not locked:
@@ -78,7 +108,9 @@ def scan():
                         found.setdefault(sid, dict(id=sid, name=name, frequency=freq, delivery=delivery))
                     if section[6] == section[7] == 0:
                         break
-    return list(found.values())
+                if found and not numbers:
+                    numbers = channel_numbers()
+    return lineup(list(found.values()), numbers)
 
 
 def bcd(data):

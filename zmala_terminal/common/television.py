@@ -146,7 +146,8 @@ class Television:
 
     def status(self):
         if self.task == "scan":
-            return "Scanning"
+            percentage = read(self.root / "scan.progress", 0)
+            return f"Scanning {percentage}%"
         if self.pending_scan:
             return "Scan queued"
         return self.state.get("result_scan", f"{len(self.channels)} channels")
@@ -284,10 +285,11 @@ class Television:
                 self.next_guide = now + 10
             self.stop()
         if self.pending_scan and not target:
+            (self.root / "scan.progress").unlink(missing_ok=True)
             self.start("scan", None, self.root / "scan.json")
         elif target:
             self.start(*target)
         elif self.enabled and self.channels and now > self.next_guide and not self.task:
             self.next_guide = now + 1800
-            station = self.channels[0]
+            station = next((c for c in self.channels if c["name"] == "ITV1"), self.channels[0])
             self.start("guide", station, self.root / "guide.json")
