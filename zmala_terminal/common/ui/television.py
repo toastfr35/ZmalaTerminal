@@ -336,7 +336,7 @@ class TelevisionView:
         self.images.clear()
         if self.page == "live":
             if self.tv.wanted and self.tv.wanted[0] == "watch":
-                self.draw_tuning(self.tv.wanted[1]["name"])
+                self.draw_tuning(self.tv.wanted[1])
             return
         if self.page == "power":
             return
@@ -501,10 +501,16 @@ class TelevisionView:
             heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
             self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
 
-    def draw_tuning(self, name):
-        x, y = self.w / 2, self.h / 2
+    def draw_tuning(self, station):
+        now = time.time()
+        listings = self.tv.guide.get(station["id"], {}).values()
+        current = max((show for show in listings if show[0] <= now < show[1]), default=None)
+        name = station["name"]
+        x, y = self.w / 2, self.h * (0.43 if current else 0.5)
         if not self.logo(name, x, y, self.w * 0.32, self.h * 0.23):
             self.fit(x, y, name, self.w * 0.75)
+        if current:
+            self.fit(x, self.h * 0.63, current[2], self.w * 0.84)
 
     def logo(self, name, x, y, width, height):
         if name not in self.tv.logos:

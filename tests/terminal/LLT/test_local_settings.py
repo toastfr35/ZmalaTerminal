@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, tuning artwork, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, tuning artwork and current title at programme boundaries, TV startup, scan-busy dismissal, TV controls, scheduling conflicts, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -398,13 +398,21 @@ class TelevisionTests(unittest.TestCase):
         from zmala_terminal.common.ui.television import TelevisionView
         view = TelevisionView.__new__(TelevisionView)
         view.w, view.h = 1280, 720
+        station = dict(id=3, name='ITV1')
+        view.tv = Mock(guide={3: {200: (200, 300, "Later")}})
         view.logo, view.fit = Mock(return_value=True), Mock()
-        view.draw_tuning('ITV1')
+        with patch('time.time', return_value=150):
+            view.draw_tuning(station)
         self.assertEqual(view.logo.call_args.args[:3], ('ITV1', 640, 360))
         view.fit.assert_not_called()
         view.logo.return_value = False
-        view.draw_tuning('ITV1')
-        self.assertEqual(view.fit.call_args.args[:3], (640, 360, 'ITV1'))
+        view.tv.guide[3][100] = (100, 200, "Now")
+        with patch('time.time', return_value=100):
+            view.draw_tuning(station)
+        self.assertEqual([call.args[2] for call in view.fit.call_args_list], ['ITV1', 'Now'])
+        with patch('time.time', return_value=200):
+            view.draw_tuning(station)
+        self.assertEqual(view.fit.call_args.args[2], 'Later')
 
     def test_resume_live_after_call(self):
         from zmala_terminal.common.television import Television
