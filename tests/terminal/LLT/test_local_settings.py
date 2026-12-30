@@ -1,7 +1,7 @@
 # @test T-LLT-019
 # @requirements LLR-TERM-SETUP-032, LLR-TERM-CONFIG-018, LLR-TERM-CONFIG-019, LLR-TERM-CONFIG-021, LLR-TERM-CONFIG-022, LLR-TERM-CONFIG-023, LLR-TERM-UI-023
 # @environment portable
-# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify on-demand seven-day programme reports and HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, bounded now/next titles, localized recordings footer and red return, TV startup, scan-busy dismissal, TV controls, conflict dialogs and adjacent bookings, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
+# @plan Drive timed red holds, setting drafts, incoming calls and delayed server acknowledgements with fake controllers; verify on-demand seven-day programme reports and HDMI mode selection and restoration, DVB packet ordering and TV playback metrics, watching a recording in progress, channel selection restoration and visible channel stepping, recording jumps and bounds, local saved positions across restarts, resume and start over, completion and deletion, pause, resume, red exit and timed progress, tuning artwork and current title at programme boundaries, USB capture paths and unavailable or full media, bounded now/next titles, localized recordings footer and red return, TV startup, scan-busy dismissal, TV controls, conflict dialogs and adjacent bookings, recovery after calls and visibility, assert access timing, cancel/accept behavior, allowed values including every 5-percent volume step, clamped endpoints and nearest-step display for an existing saved value, revision ownership and deferred media changes.
 # @pass All named assertion cases must pass; skips and visual/hardware checks are recorded separately.
 
 from zmala_terminal.common.callbacks import CallbackController
@@ -213,6 +213,75 @@ class LocalSettingsTests(unittest.TestCase):
 
 
 class TelevisionTests(unittest.TestCase):
+    def test_channel_selection_returns_after_home_guide_and_live_changes(self):
+        from zmala_terminal.common.ui.television import TelevisionView, State
+        view = TelevisionView.__new__(TelevisionView)
+        view.app = Mock()
+        view.app.model.state = State.HOME
+        stations = [dict(id=i,name=str(i)) for i in range(1,13)]
+        view.tv = Mock(enabled=True, visible=stations, active=None, task=None)
+        view.tick = Mock()
+        view.channel = view.card = 0
+        view.go('channels')
+        view.press('left')
+        view.press('red')
+        view.press('green')
+        self.assertEqual(view.index,11)
+        view.go('guide')
+        view.back()
+        self.assertEqual(view.index,11)
+        view.go('live')
+        view.tv.wanted = ('watch', stations[-1])
+        view.press('right')
+        view.press('red')
+        view.tv.visible = stations[::-1]
+        view.press('green')
+        self.assertEqual((view.index,view.channel),(11,1))
+        view.tv.visible = stations[1:]
+        view.go('channels')
+        self.assertEqual((view.index,view.channel),(0,2))
+        view.tv.visible = []
+        view.go('channels')
+        self.assertEqual(view.index,0)
+
+
+    def test_usb_recording_never_falls_back_to_internal_storage(self):
+        from zmala_terminal.common import television
+        for mounted, free, failure in [(False, 10**9, 'USB unavailable'),
+                                       (True, television.RESERVE, 'USB full'),
+                                       (True, 10**9, None)]:
+            with self.subTest(mounted=mounted, free=free), tempfile.TemporaryDirectory() as tmp:
+                drive = Path(tmp)/'drive'
+                folder = drive/'Zmala'/'Recordings'
+                folder.mkdir(parents=True)
+                with patch.object(television,'USB_MOUNT',drive), patch.object(Path,'is_mount',return_value=mounted), \
+                     patch.object(television.shutil,'disk_usage',return_value=Mock(free=free)) as disk, \
+                     patch.dict(television.os.environ, {'ZMALA_TV_USB':'1'}), patch('time.time',return_value=100):
+                    tv = television.Television(Path(tmp)/'internal')
+                    tv.channels = [dict(id=1,name='One')]
+                    tv.schedule(1,90,200,'News')
+                    tv.start = Mock()
+                    tv.tick(None,True)
+                    item = tv.recordings[0]
+                    path = tv.file(item)
+                    self.assertEqual(path.parent,folder)
+                    self.assertEqual(tv.file({'id':'old'}).parent,tv.root)
+                    self.assertNotIn('usb',tv.report()['recordings'][0])
+                    self.assertFalse((tv.root/path.name).exists())
+                    if failure:
+                        tv.start.assert_not_called()
+                        self.assertEqual(item['state'],'failed')
+                        self.assertEqual(tv.storage_notice['storage_error'],failure)
+                    else:
+                        disk.assert_called_once_with(folder)
+                        tv.start.assert_called_once_with('capture',tv.channels[0],path)
+                        path.write_bytes(b'video')
+                        restored = television.Television(tv.root)
+                        self.assertEqual(restored.file(restored.recordings[0]),path)
+                        restored.remove(restored.recordings[0],True)
+                        self.assertFalse(path.exists())
+
+
     def test_now_next_width_uses_measured_ellipsis(self):
         from zmala_terminal.common.ui.television import TelevisionView
         view = TelevisionView.__new__(TelevisionView)

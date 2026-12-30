@@ -51,7 +51,11 @@ text: |
   administrator channel selection, timed recording and remote cancellation
   and deletion. Return only the requested reported service's current and
   upcoming seven-day listings on demand, up to 1024 entries per exchange.
-  Reserve 512 MiB of data storage. Scheduled captures take
+  Reserve 512 MiB on the recording volume. When USB recording is
+  configured, store new video files on the designated mount. Keep metadata
+  internal and preserve the location of earlier recordings. If the volume
+  is absent, unwritable or at the reserve, skip the recording and show a
+  storage error without falling back to internal storage. Scheduled captures take
   priority over live viewing. Watch on the recording channel shall follow
   the growing recording near live without retuning. Leaving playback shall
   preserve capture. For another channel show the recording and end time.
@@ -68,6 +72,8 @@ text: |
   active recordings and recorded playback. During tuning show the selected
   logo or channel name on a dark background until video starts. Show the
   current programme title beneath it when available.
+  When reopening the channel list, restore the last highlighted or tuned
+  service by ID for this session. Select the first visible service if absent.
   Keep now and next titles on one line within their channel list cells.
   Truncate overflowing titles with a measured ellipsis.
   Block overlapping bookings before offering or confirming a recording.
