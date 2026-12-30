@@ -13,6 +13,8 @@ cc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror -fPIC -shared -pthread \
 printf 'Built %s\n' "$source_dir/libzmala_video.so"
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
   "$source_dir/tv-display.c" -o "$source_dir/libzmala_tv.so" -lEGL -lGLESv2
+cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
+  "$source_dir/card-display.c" -o "$source_dir/libzmala_cards.so" -lEGL -lGLESv2 -lX11
 audio_dir="$task_root/zmala_terminal/linux/media/audio"
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
   "$audio_dir/echo-rate.c" -o "$audio_dir/libzmala_speech_audio.so" \

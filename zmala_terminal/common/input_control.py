@@ -195,7 +195,10 @@ class InputControl:
                     self.model.index = position
                 self.notice = ''
                 if index == len(entries)-1 or self.television.tv_selected:
-                    self.render()
+                    if getattr(self, 'gpu_cards', None):
+                        self.refresh_carousel_prompt = True
+                    else:
+                        self.render()
                 else:
                     self.render_selection()
                 return

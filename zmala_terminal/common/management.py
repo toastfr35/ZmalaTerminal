@@ -263,7 +263,11 @@ class ManagementLoop:
             if self.carousel_motion:
                 if self.model.state != State.HOME or self.carousel_motion.progress(now) >= 1:
                     self.carousel_motion = None
-                self.draw_avatar(self.model.contact or self.model.selected)
+                if not self.carousel_motion and getattr(self, 'refresh_carousel_prompt', False):
+                    self.refresh_carousel_prompt = False
+                    self.render()
+                else:
+                    self.draw_avatar(self.model.contact or self.model.selected)
             self.draw_connectivity(bool(self.engine and self.engine.registered))
             if self.model.state == State.RINGING:
                 self.animate_ringing(now)
@@ -279,4 +283,9 @@ class ManagementLoop:
             self.notice = 'help'
         hz = 50 if getattr(self, 'ui_scale', 1) == 1.5 else 60
         delay = self.carousel_motion.next_frame_delay(time.monotonic(), hz) if self.carousel_motion else TICK_MILLISECONDS
+        # A visible EGL surface already blocks for presentation. Leave a short
+        # event-loop gap, without waiting a second time for the next refresh.
+        # @llr LLR-TERM-UI-019
+        if self.carousel_motion and getattr(self, 'gpu_cards', None) and self.gpu_cards.visible:
+            delay = 3
         self.root.after(delay, self.tick)

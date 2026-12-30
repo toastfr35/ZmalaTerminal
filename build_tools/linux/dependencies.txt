@@ -6,6 +6,7 @@ pkg-config
 libmediastreamer-dev
 libavcodec-dev
 libavutil-dev
+libx11-dev
 libegl-dev
 libgles-dev
 libglew-dev
