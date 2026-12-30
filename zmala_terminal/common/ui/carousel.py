@@ -4,7 +4,7 @@ import time
 import tkinter as tk
 import unicodedata
 from zmala_terminal.common.model import State
-from zmala_terminal.common.carousel import CarouselLayout, carousel_contacts, CONTACT_STATUS_HEIGHT
+from zmala_terminal.common.carousel import CarouselLayout, carousel_contacts, CONTACT_STATUS_HEIGHT, TV_CARD, call_entries
 from zmala_terminal.common.configuration import ROOT
 from zmala_terminal.common.theme import BG, FG, MUTED, GREEN, RED, PANEL, ACCENT, BADGE_RED, BADGE_WHITE
 
@@ -20,11 +20,16 @@ class CarouselView:
             return
         self.ring_signature = signature
         previous_items = self.avatar.find_all()
+        if getattr(self, 'scene', None) and not self.setup_stage and self.root.winfo_width() >= 100:
+            self.scene.background(self.avatar, self.root.winfo_width(), self.root.winfo_height(),
+                                  self.avatar.winfo_rootx()-self.root.winfo_rootx(),
+                                  self.avatar.winfo_rooty()-self.root.winfo_rooty())
         self.current_photos = []
         self.current_text_images = []
         center_x, center_y = width / 2, height / 2
         idle = self.model.state == State.HOME
-        layout = CarouselLayout.fit(width, height, len(self.model.contacts),
+        entries, position = call_entries(self)
+        layout = CarouselLayout.fit(width, height, len(entries),
                                     (self.model.config or {}).get('carousel_portraits', 3))
         if self.model.state == State.RINGING:
             if self.ringing_started is None:
@@ -39,14 +44,14 @@ class CarouselView:
         else:
             if not idle:
                 self.carousel_motion = None
-            people = carousel_contacts(self.model.contacts, self.model.index, layout.slots) if idle else [None, contact, None]
+            people = carousel_contacts(entries, position, layout.slots) if idle else [None, contact, None]
             center = len(people)//2
             cards = [(person, float(index-center)) for index, person in enumerate(people) if idle or index == center]
         # Draw the larger cards last so overlapping moving cards remain legible.
         for person, slot in sorted(cards, key=lambda card: abs(card[1]), reverse=True):
             self.draw_card(person, slot, center_x, center_y, width, height, idle, layout)
         if idle:
-            color = ACCENT if len(self.model.contacts) > 1 else '#364258'
+            color = ACCENT if len(entries) > 1 else '#364258'
             self.avatar.create_text(26, center_y, text='‹', fill=color, font=('Segoe UI', 52))
             self.avatar.create_text(width-26, center_y, text='›', fill=color, font=('Segoe UI', 52))
         self.draw_corner_notification(self.model.notification_total if idle and not self.setup_stage else 0)
@@ -89,6 +94,9 @@ class CarouselView:
         x, y = center_x+(layout.offset(slot) if idle else width*.29*slot), center_y-42 if idle else center_y-12*(1-focus)
         padding = 12+2*focus
         bottom = y+size/2+padding+(44 if idle else 44*(1-focus))+(STATUS_HEIGHT if idle and person else 0)
+        if person is TV_CARD:
+            self.draw_tv_shortcut(x, y, size, padding, bottom, selected)
+            return
         ringing = self.model.state == State.RINGING
         current = next((c for c in self.model.contacts if person and c['id'] == person['id']), person)
         available = self.contact_online(current)
@@ -150,8 +158,33 @@ class CarouselView:
         if ringing:
             phone = self.text_renderer.photo('☎', 'Segoe UI Symbol' if 'Segoe UI Symbol' in self.available_fonts else self.font_family,
                                               28, BG, GREEN, 55)
+            if getattr(self, "scene", None):
+                from zmala_terminal.common.ui.scene import transparent
+                phone = transparent(self.avatar, phone)
             self.current_text_images.append(phone)
             self.avatar.create_image(center_x+size/2+62, center_y, image=phone, tags='ring-phone')
+
+    def draw_tv_shortcut(self, x, y, size, padding, bottom, selected):
+        from PIL import Image, ImageOps, ImageTk
+        from zmala_terminal.common.ui.scene import ART
+
+        if not hasattr(self, 'tv_portrait'):
+            with Image.open(ART / 'channels.png') as source:
+                self.tv_portrait = source.convert('RGB')
+            self.tv_sizes = {}
+        side = max(1, int(size))
+        if side not in self.tv_sizes:
+            if len(self.tv_sizes) >= 8:
+                self.tv_sizes.pop(next(iter(self.tv_sizes)))
+            self.tv_sizes[side] = ImageTk.PhotoImage(ImageOps.fit(self.tv_portrait, (side, side)))
+        image = self.tv_sizes[side]
+        self.current_photos.append(image)
+        self.avatar.create_rectangle(x-size/2-padding, y-size/2-padding, x+size/2+padding, bottom,
+                                     fill='#124579', outline=ACCENT if selected else '#31698f',
+                                     width=4 if selected else 2, tags='tv-shortcut')
+        self.avatar.create_image(x, y, image=image, tags='tv-shortcut')
+        self.avatar.create_text(x, (bottom+y+size/2)/2, text='TV', fill=FG,
+                                font=(self.font_family, 26 if selected else 20, 'bold'), tags='tv-shortcut')
 
     # @llr LLR-TERM-HISTORY-022
     def draw_callback_flag(self, person, x, y, size, selected):

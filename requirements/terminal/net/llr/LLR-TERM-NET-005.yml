@@ -48,11 +48,12 @@ text: |
   retries shall continue unchanged. While Wi-Fi is known disconnected and the
   server is unavailable, the text shall say Waiting for Wi-Fi. Each successful
   connection shall reset the failure timer. Setup/reset shall reset this history.
-  A text label shall accompany the server indicator, including Connected.
+  Show the green server indicator alone when connected. Show a text label
+  with the indicator during connection, recovery and failure.
   A red spanner shall be visible in the status strip while the local developer
   shell service is active, including when its tunnel is reconnecting. It shall
   disappear when the service is stopped. Status queries shall run off the UI
   thread, disclose no credentials, and not depend on server reachability.
 verification: |
   Vary wireless, route and server observations independently. Check displayed states
-  and the Settings view.
+  and the Settings view. Confirm connection text disappears on recovery.

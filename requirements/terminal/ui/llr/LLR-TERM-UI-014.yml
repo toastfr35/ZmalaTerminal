@@ -17,6 +17,8 @@ references:
   type: file
 - path: zmala_terminal/common/model.py
   type: file
+- path: zmala_terminal/common/ui/scene.py
+  type: file
 - path: zmala_terminal/common/ui/carousel.py
   type: file
 reviewed: null
@@ -25,5 +27,8 @@ text: |
   The settled selected portrait shall have twice the width and height of an adjacent
   portrait, apart from integer pixel rounding. The five-portrait layout shall fit a
   1280×720 display with space for navigation arrows.
+  TV and call screens shall share the textured background, date and time
+  and connectivity icons. During video calls keep the header above the video.
 verification: |
-  Measure rendered card geometry for three and five positions at 720p.
+  Check the shared header and background on the carousel, confirmation,
+  ringing and active call screens. Measure rendered card geometry for three and five positions at 720p.
