@@ -65,6 +65,14 @@ TEXT = {
     ),
     "Recording conflict": ("Recording conflict", "Conflit d’enregistrement"),
     "Playback ended": ("Playback ended", "Lecture terminée"),
+    "USB unavailable": (
+        "USB drive unavailable. Connect the recording drive.",
+        "Clé USB indisponible. Branchez la clé d’enregistrement.",
+    ),
+    "USB full": ("Not enough space on the USB drive.", "Espace insuffisant sur la clé USB."),
+    "Storage unavailable": ("Storage unavailable", "Stockage indisponible"),
+    "Storage full": ("Not enough storage space", "Espace de stockage insuffisant"),
+    "skipped": ("Recording skipped", "Enregistrement impossible"),
     "Recording interrupted": ("Recording interrupted", "Enregistrement interrompu"),
 }
 
@@ -134,8 +142,16 @@ class TelevisionView:
             if show[1] > now and show[0] < now + 7 * 86400
         )
 
+    def restore_channel(self):
+        stations = self.tv.visible
+        self.index = next((i for i, station in enumerate(stations) if station["id"] == self.channel), 0)
+        if stations:
+            self.channel = stations[self.index]["id"]
+
     def go(self, page, index=0):
         self.page, self.index = page, index
+        if page == "channels":
+            self.restore_channel()
         self.dialog = ()
         self.signature = None
 
@@ -143,9 +159,7 @@ class TelevisionView:
         if self.dialog:
             self.dialog = ()
         elif self.page == "guide":
-            self.go(
-                "channels", next((i for i, c in enumerate(self.tv.visible) if c["id"] == self.channel), 0)
-            )
+            self.go("channels")
         else:
             self.tv.wanted = None
             self.go("home", self.card)
@@ -183,8 +197,10 @@ class TelevisionView:
                 self.choice = (self.choice + step) % len(self.dialog)
             elif self.page == "live":
                 self.change_channel(step)
-            elif self.rows():
-                self.index = (self.index + step) % len(self.rows())
+            elif rows := self.rows():
+                self.index = (self.index + step) % len(rows)
+                if self.page == "channels":
+                    self.channel = rows[self.index]["id"]
         elif button == "green":
             try:
                 self.select()
@@ -253,6 +269,8 @@ class TelevisionView:
                     self.choice = 0
                     self.dialog = ("continue", "restart")
                     return
+                if self.item.get("usb") and not self.tv.file(self.item).is_file():
+                    raise ValueError("USB unavailable")
                 self.tv.restart_id = self.item["id"] if action == "restart" else None
                 self.tv.resume_label = self.text("resume")
                 self.tv.wanted = ("play", str(self.tv.file(self.item)))
@@ -305,6 +323,8 @@ class TelevisionView:
             if value["state"] in ("scheduled", "recording"):
                 self.dialog = ("cancel", "planned")
             elif value["state"] == "failed":
+                if value.get("storage_error"):
+                    self.heading = value["title"] + "   ·   " + self.text(value["storage_error"])
                 self.dialog = ("keep", "delete")
             else:
                 self.dialog = ("play", "delete")
@@ -323,6 +343,18 @@ class TelevisionView:
         if tv.wanted and available:
             app.action_sounds.cancel()
         tv.tick(app.configuration, available)
+        if (
+            available
+            and tv.enabled
+            and tv.storage_notice
+            and not self.dialog
+            and self.page in ("home", "channels", "guide", "recordings")
+        ):
+            self.storage_item = tv.storage_notice
+            tv.storage_notice = None
+            tv.error = ""
+            self.dialog = ("storage",)
+            self.choice = 0
         if self.dialog == ("dismiss",) and tv.task != "scan":
             self.dialog = ()
         if not tv.enabled:
@@ -336,6 +368,8 @@ class TelevisionView:
             self.dialog = ()
         if self.page == "guide" and not any(c["id"] == self.channel for c in tv.visible):
             self.go("channels")
+        if self.page == "channels" and not self.dialog:
+            self.restore_channel()
         if self.page == "live" and not tv.wanted:
             self.go("home")
         if not tv.enabled or not available or self.page == "family":
@@ -542,7 +576,12 @@ class TelevisionView:
     def popup(self):
         x, y = self.w / 2, self.h / 2
         self.tile((x, y), (0.82 * self.w, 0.56 * self.h), (NIGHT, True))
-        if self.dialog == ("conflict",):
+        if self.dialog == ("storage",):
+            self.label((x, y - 0.19 * self.h), self.text("skipped"), (27, "#ff9999"))
+            self.fit(x, y - 0.12 * self.h, self.storage_item["title"], 0.74 * self.w)
+            self.fit(x, y - 0.055 * self.h, self.text(self.storage_item["storage_error"]), 0.74 * self.w)
+            y += 0.055 * self.h
+        elif self.dialog == ("conflict",):
             item = self.item
             name = next(
                 (c["name"] for c in self.tv.channels if c["id"] == item["channel"]), str(item["channel"])
@@ -579,7 +618,7 @@ class TelevisionView:
             self.tile(
                 (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
             )
-            label = self.text("dismiss" if key in ("busy", "conflict") else key)
+            label = self.text("dismiss" if key in ("busy", "conflict", "storage") else key)
             if key == "continue":
                 minutes, seconds = divmod(self.tv.position_ms(self.item["id"]) // 1000, 60)
                 label += f" {minutes} min {seconds:02d} s"

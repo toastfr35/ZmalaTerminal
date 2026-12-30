@@ -1784,6 +1784,21 @@ catalog uses “Melody” for the previously misnamed ringtone. The library is l
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
 
+### USB recording storage
+
+For a development kiosk, mount the dedicated drive by filesystem UUID at
+`/mnt/zmalausb` and create `Zmala/Recordings` on it. Give the terminal
+service write access on the drive only. Leave the underlying mount point
+root-owned and read-only to the service. Set `ZMALA_TV_USB=1` in the
+terminal service environment and restart it. The administrator provisions
+the mount separately. No formatting is required.
+
+The terminal checks the target at capture time and keeps 512 MiB free.
+A missing, read-only or full drive skips the booking with an error. There
+is no automatic fallback. The guide, schedules and resume positions stay
+internal. Earlier internal recordings keep their paths. Leave the drive
+connected during recording and playback.
+
 ### Remote recording guide
 
 An enrolled terminal supplies the current and upcoming seven-day listings
@@ -1822,7 +1837,9 @@ The preview keeps changes in memory and omits hardware, maintenance, update
 and system information pages.
 
 * Chaînes TV opens the now-and-next guide directly. Long now and next
-  titles end with an ellipsis before the column edge. Eight alternating grey
+  titles end with an ellipsis before the column edge. Returning to the list
+  restores the last highlighted or tuned channel for this session. If the
+  channel is no longer visible, the first visible channel is selected. Eight alternating grey
   rows show channel numbers, logos and the current and next programmes.
   Arrows scroll through all 21 stations and wrap at either end. The bar at
   the right marks the visible part of the list. Enter opens a choice of

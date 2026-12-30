@@ -15,6 +15,9 @@ import uuid
 
 from zmala_terminal.common.json_storage import write_json
 
+USB_MOUNT = Path("/mnt/zmalausb")
+RESERVE = 512 * 1024 * 1024
+
 
 def read(path, default):
     try:
@@ -42,6 +45,8 @@ class Television:
         self.channels = read(root / "channels.json", [])
         self.logos = {}
         self.logo_failures = {}
+        self.usb_enabled = os.getenv("ZMALA_TV_USB") == "1"
+        self.storage_notice = None
         self.guide = {}
         self.guide_request = None
         self.guide_stamp = 0
@@ -91,7 +96,27 @@ class Television:
         return next(c for c in self.channels if c["id"] == sid)
 
     def file(self, item):
-        return self.root / (item["id"] + ".ts")
+        directory = USB_MOUNT / "Zmala" / "Recordings" if item.get("usb") else self.root
+        return directory / (item["id"] + ".ts")
+
+    def storage_error(self, item):
+        directory = self.file(item).parent
+        try:
+            if item.get("usb") and not USB_MOUNT.is_mount():
+                return "USB unavailable"
+            if not directory.is_dir() or not os.access(directory, os.W_OK):
+                return "USB unavailable" if item.get("usb") else "Storage unavailable"
+            if shutil.disk_usage(directory).free <= RESERVE:
+                return "USB full" if item.get("usb") else "Storage full"
+        except OSError:
+            return "USB unavailable" if item.get("usb") else "Storage unavailable"
+        return None
+
+    def fail_storage(self, item, reason):
+        item.update(state="failed", storage_error=reason)
+        self.error = reason
+        self.storage_notice = item
+        self.save()
 
     def conflict(self, start, end):
         return next(
@@ -125,6 +150,8 @@ class Television:
     def remove(self, item, cancel):
         if cancel != (item["state"] in ("scheduled", "recording")):
             raise ValueError("Recording status changed")
+        if item.get("usb") and item["state"] != "failed" and not USB_MOUNT.is_mount():
+            raise ValueError("USB unavailable")
         if item is self.active:
             self.stop()
         elif self.wanted == ("play", str(self.file(item))):
@@ -182,7 +209,10 @@ class Television:
         return dict(
             enabled=self.enabled,
             scan=self.status(),
-            recordings=self.recordings,
+            recordings=[
+                {key: value for key, value in r.items() if key not in ("usb", "storage_error")}
+                for r in self.recordings
+            ],
             channels=[dict(id=c["id"], name=c["name"][:120], visible=c in selected) for c in self.channels],
             ack=self.state.get("ack"),
             result=self.state.get("result", ""),
@@ -444,6 +474,9 @@ class Television:
                 return
             self.stop()
             path = self.file(item)
+            if item.get("usb") and not USB_MOUNT.is_mount():
+                self.fail_storage(item, "USB unavailable")
+                return
             item["state"] = "recorded" if path.exists() and path.stat().st_size > 0 else "failed"
             if done:
                 self.error = "Recording interrupted"
@@ -451,9 +484,14 @@ class Television:
         for item in self.recordings:
             if item["state"] not in ("scheduled", "recording") or item["start"] > now:
                 continue
-            self.stop()
+            if item["state"] == "scheduled" and self.usb_enabled:
+                item["usb"] = True
             path = self.file(item)
-            if now >= item["end"] or path.exists() or shutil.disk_usage(self.root).free < 536870912:
+            problem = self.storage_error(item)
+            if problem and now < item["end"] and item["state"] == "scheduled":
+                self.fail_storage(item, problem)
+                return
+            if now >= item["end"] or path.exists() or problem:
                 item["state"] = "recorded" if path.exists() and path.stat().st_size else "failed"
             else:
                 try:
@@ -461,6 +499,7 @@ class Television:
                 except StopIteration:
                     item["state"] = "failed"
                 else:
+                    self.stop()
                     self.start("capture", station, path)
                     self.active = item
                     if self.wanted != ("watch", station):
