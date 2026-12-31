@@ -53,7 +53,8 @@ text: |
   upcoming seven-day listings on demand, up to 1024 entries per exchange.
   Reserve 512 MiB on the recording volume. When USB recording is
   configured, store new video files on the designated mount. Keep metadata
-  internal and preserve the location of earlier recordings. If the volume
+  internal and preserve the location of earlier recordings. Before starting USB
+  playback or capture, attempt to mount the configured key if it is unmounted. If the volume
   is absent, unwritable or at the reserve, skip the recording and show a
   storage error without falling back to internal storage. Scheduled captures take
   priority over live viewing. Watch on the recording channel shall follow
