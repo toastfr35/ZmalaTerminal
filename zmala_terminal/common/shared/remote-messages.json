@@ -8,7 +8,7 @@
     "remote_blocked_title": "The remote is blocked",
     "remote_blocked_detail": "Ask for help to allow this remote in the terminal's Bluetooth settings.",
     "remote_input_unavailable_title": "The remote is connecting",
-    "remote_input_unavailable_detail": "Some remote controls are not ready yet.\nWait a moment. If this continues, switch the remote off and on.\nIf it still does not work, ask for help."
+    "remote_input_unavailable_detail": "Some remote controls are not ready yet.\nIf this persists, switch the remote off.\nWait a few seconds, then switch it back on.\nIf it still does not work, ask for help."
   },
   "fr": {
     "remote_picture_pairing": "Maintenir\n3 secondes",
@@ -19,6 +19,6 @@
     "remote_blocked_title": "La télécommande est bloquée",
     "remote_blocked_detail": "Demandez de l'aide pour autoriser cette télécommande dans les réglages Bluetooth du terminal.",
     "remote_input_unavailable_title": "Connexion de la télécommande",
-    "remote_input_unavailable_detail": "Certaines commandes ne sont pas encore prêtes.\nPatientez un instant. Si cela persiste, éteignez puis rallumez la télécommande.\nSi elle ne fonctionne toujours pas, demandez de l'aide."
+    "remote_input_unavailable_detail": "Certaines commandes ne sont pas encore prêtes.\nSi cela persiste, éteignez la télécommande.\nAttendez quelques secondes, puis rallumez-la.\nSi elle ne fonctionne toujours pas, demandez de l'aide."
   }
 }
