@@ -119,6 +119,9 @@ class VideoDisplay:
             return
         lib.tv_open.argtypes = [ctypes.c_size_t]
         lib.tv_frame.argtypes = [ctypes.c_int] * 3 + [ctypes.c_void_p, ctypes.c_int] * 3
+        if hasattr(lib, "tv_volume"):
+            lib.tv_volume.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+            lib.tv_volume.restype = None
         lib.tv_close.restype = None
         if lib.tv_open(root.winfo_id()):
             self.gpu = lib
@@ -266,10 +269,28 @@ def close_audio_input(audio):
         pass
 
 
+def volume_panel(percent):
+    from PIL import Image, ImageDraw, ImageFont
+
+    panel = Image.new("RGBA", (640, 84), "#111823")
+    draw = ImageDraw.Draw(panel)
+    draw.polygon([(24, 35), (33, 35), (44, 25), (44, 59), (33, 49), (24, 49)], fill="white")
+    draw.rounded_rectangle((62, 31, 536, 53), radius=8, fill="#344251")
+    if percent:
+        draw.rounded_rectangle((62, 31, 62 + round(474 * percent / 100), 53), radius=8, fill="#6edbb4")
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 23)
+    except OSError:
+        font = ImageFont.load_default()
+    draw.text((624, 42), f"{percent}%", anchor="rm", font=font, fill="white")
+    return panel
+
+
 class PlaybackVolume:
     """Read volume from the controller without touching the HDMI master mixer."""
 
-    def __init__(self, root, fd):
+    def __init__(self, root, fd, display=None):
+        self.display = display
         self.root = root
         self.shared = mmap.mmap(fd, 0, access=mmap.ACCESS_WRITE) if fd is not None else None
         self.percent = 100
@@ -285,14 +306,24 @@ class PlaybackVolume:
         if self.shared is not None and len(self.shared) >= 17:
             self.shared[9:17] = round(seconds * 1000).to_bytes(8, "little")
 
-    def refresh(self):
+    def refresh(self, paused=False):
         if self.shared is None:
             return
         value = self.shared[0]
-        if value == self.last:
+        if (value, paused) == self.last:
             return
-        self.last = value
+        self.last = (value, paused)
         self.percent = value & 127
+        gpu = self.display.gpu if self.display else None
+        if gpu and hasattr(gpu, "tv_volume"):
+            if value & 128:
+                panel = volume_panel(self.percent)
+                gpu.tv_volume(*panel.size, panel.tobytes(), paused)
+            else:
+                gpu.tv_volume(0, 0, None, paused)
+            if paused:
+                gpu.tv_present()
+            return
         if value & 128:
             import tkinter as tk
             from zmala_terminal.common.volume_control import draw_volume
@@ -450,7 +481,7 @@ def decode(source, volume_fd=None, resume=None):
     root.configure(bg="black")
     root.update()
     display = VideoDisplay(root)
-    volume = PlaybackVolume(root, volume_fd)
+    volume = PlaybackVolume(root, volume_fd, display)
     try:
         with av.open(
             source,
@@ -485,7 +516,7 @@ def decode(source, volume_fd=None, resume=None):
                     break
                 if controls.paused:
                     while not controls.poll():
-                        volume.refresh()
+                        volume.refresh(paused=True)
                         if volume.canvas is not None and volume.canvas.winfo_ismapped():
                             volume.canvas.place_configure(rely=0.53)
                         root.update()
