@@ -15,7 +15,7 @@ from zmala_terminal.common.theme import ACCENT, FG, MUTED
 
 NIGHT = "#0c1120"
 SELECTION_WEIGHT = 1.25
-CHANNEL_FOCUS = "#dfadff"
+CHANNEL_FOCUS = "#ffe44d"
 MENU = ("channels", "recordings", "family", "power")
 TEXT = {
     "channels": ("TV channels", "Chaînes TV"),
