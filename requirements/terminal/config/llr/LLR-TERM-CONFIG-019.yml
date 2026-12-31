@@ -81,7 +81,11 @@ text: |
   matching logical channel and regional name. Native HD events take precedence.
   Keep the HD service identity for playback, remote listings and recording.
   Keep now and next titles on one line within their channel list cells.
-  Truncate overflowing titles with a measured ellipsis.
+  Truncate overflowing titles on unselected channel rows with a measured ellipsis.
+  After one second on a selected row, scroll each overflowing now, next or guide
+  title within its cell. Pause at the end and repeat while selected. Restart
+  the delay when selection moves. Include an
+  explicitly continued broadcast title when the short-event text supplies it.
   Block overlapping bookings before offering or confirming a recording.
   Explain the one-recording limit in a dialog showing the existing programme,
   channel and times. Allow adjacent bookings and retain cancellation access.

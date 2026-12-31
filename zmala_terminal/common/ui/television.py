@@ -94,6 +94,37 @@ def is_hd_service(name):
     return name.rstrip().upper().endswith("HD")
 
 
+class ScrollingTitle(tk.Canvas):
+    """Clip moving text to the selected cell."""
+
+    def __init__(self, parent, key, text, font, height, overflow, scale):
+        super().__init__(parent, highlightthickness=0, borderwidth=0, takefocus=False)
+        self.key = key
+        self.y = height / 2
+        self.line = self.create_text(1, self.y, anchor="w", text=text, fill=FG, font=font)
+        self.overflow = overflow
+        self.speed = 54 * scale
+        self.restart()
+
+    def restart(self):
+        self.coords(self.line, 1, self.y)
+        self.started = time.monotonic() + 1
+        self.timer = self.after(1000, self.advance)
+
+    def advance(self):
+        offset = min(self.overflow, max(0, time.monotonic() - self.started) * self.speed)
+        self.coords(self.line, 1 - offset, self.y)
+        if offset < self.overflow:
+            self.timer = self.after(32, self.advance)
+        else:
+            self.timer = self.after(1000, self.restart)
+
+    def destroy(self):
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+        super().destroy()
+
+
 # @llr LLR-TERM-CONFIG-019
 class TelevisionView:
     def __init__(self, app):
@@ -102,6 +133,7 @@ class TelevisionView:
         self.tv = Television(app.enrollment.path.parent / "television")
         self.canvas = tk.Canvas(app.root, highlightthickness=0, bg=NIGHT)
         self.canvas.tag_bind("recordings-back", "<Button-1>", lambda event: self.press("red"))
+        self.title_viewports = {}
         self.logo_images = {}
         self.page = "home"
         self.tv_selected = False
@@ -154,6 +186,7 @@ class TelevisionView:
             self.channel = stations[self.index]["id"]
 
     def go(self, page, index=0):
+        self.clear_title_scroll()
         self.page, self.index = page, index
         if page == "channels":
             self.restore_channel()
@@ -378,6 +411,7 @@ class TelevisionView:
         if self.page == "live" and not tv.wanted:
             self.go("home")
         if not tv.enabled or not available or self.page == "family":
+            self.clear_title_scroll()
             self.canvas.place_forget()
             self.signature = None
             if app.settings_open and app.settings_draft.key in ("view_tv", "scan_tv"):
@@ -416,6 +450,8 @@ class TelevisionView:
         self.scale = scale
         self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
         tk.Misc.lift(self.canvas)
+        if self.page not in ("channels", "guide") or self.dialog:
+            self.clear_title_scroll()
         self.canvas.delete("all")
         self.images.clear()
         if self.page == "live":
@@ -447,9 +483,36 @@ class TelevisionView:
             else:
                 self.label((self.w / 2, self.h * 0.94), self.text(self.tv.error), (22, "#ff9999"))
 
+    def clear_title_scroll(self):
+        for viewport in getattr(self, "title_viewports", {}).values():
+            viewport.destroy()
+        self.title_viewports = {}
+
+    def selected_title(self, column, identity, title, left, right, y, height, fill):
+        font = ("DejaVu Sans", -max(1, int(25 * self.scale)), "bold")
+        text = " ".join(title.splitlines())
+        item = self.canvas.create_text((left + right) / 2, y, text=text, fill=FG, font=font)
+        x1, _, x2, _ = self.canvas.bbox(item)
+        width = max(1, int(right - left))
+        overflow = x2 - x1 - width
+        key = (identity, text, width, height)
+        viewport = self.title_viewports.get(column)
+        if viewport is not None and (overflow <= 0 or viewport.key != key):
+            self.title_viewports.pop(column).destroy()
+            viewport = None
+        if overflow <= 0:
+            return
+        self.canvas.delete(item)
+        if viewport is None:
+            viewport = ScrollingTitle(self.canvas, key, text, font, height, overflow, self.scale)
+            self.title_viewports[column] = viewport
+        viewport.configure(bg=fill)
+        self.canvas.create_window(left, y, anchor="w", window=viewport, width=width, height=height)
+
     def table(self):
         rows = self.rows()
         if not rows:
+            self.clear_title_scroll()
             message = self.tv.status() if self.page == "channels" else "empty"
             self.label((self.w / 2, self.h / 2), self.text(message), (30, FG))
             return
@@ -522,11 +585,19 @@ class TelevisionView:
                     x -= 17 * s
                 if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
                     continue
-                if self.page == "channels" and left >= cols[1]:
+                if self.page == "guide" and left == cols[2] and index == self.index and not self.dialog:
+                    marked = any(r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings)
+                    right_edge = w - (100 if marked else 32) * s
+                    self.selected_title("title", (self.channel, begin), value, left * w + 12 * s, right_edge,
+                                              y + pitch / 2, pitch - 16 * s, fill)
+                elif self.page == "channels" and left >= cols[1]:
                     edge = min(right * w, w - 20 * s)
-                    self.fit(
-                        (left * w + edge) / 2, y + pitch / 2, value, edge - left * w - 24 * s, truncate=True
-                    )
+                    if index == self.index and not self.dialog:
+                        self.selected_title(left, row["id"], value, left * w + 12 * s, edge - 12 * s,
+                                            y + pitch / 2, pitch - 16 * s, fill)
+                    else:
+                        self.fit((left * w + edge) / 2, y + pitch / 2, value, edge - left * w - 24 * s,
+                                 truncate=True)
                 else:
                     self.fit(x, y + pitch / 2, value, width)
             if self.page == "guide" and any(
