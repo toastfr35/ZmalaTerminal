@@ -367,10 +367,10 @@ class TelevisionTests(unittest.TestCase):
             view.logo = Mock(return_value=False)
             view.index = 9
             view.draw()
-            self.assertEqual(view.canvas.create_rectangle.call_count, 8)
+            self.assertEqual(view.canvas.create_rectangle.call_count, 9)  # Eight rows and the selection frame.
             self.assertLess(view.canvas.create_rectangle.call_args.args[3], 654)
             view.tile.reset_mock()
-            view.dialog = ('cancel', 'planned')
+            view.dialog = ('planned', 'cancel')
             view.draw()
             view.tile.assert_not_called()
             view.press('red')

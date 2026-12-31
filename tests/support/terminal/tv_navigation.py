@@ -139,8 +139,7 @@ class Navigation:
             self.paused = not self.paused
 
     def offer_booking_change(self) -> None:
-        self.offer(('Cancel recording', 'Keep recording'))
-        self.choice = 1
+        self.offer(('Keep recording', 'Cancel recording'))
 
     def offer(self, actions: tuple[str, ...]) -> None:
         self.dialog = actions

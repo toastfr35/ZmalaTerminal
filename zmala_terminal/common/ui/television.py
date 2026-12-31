@@ -319,14 +319,14 @@ class TelevisionView:
             if value[0] <= time.time():
                 self.dialog = ("watch",)
             elif self.item:
-                self.dialog = ("cancel", "planned")
+                self.dialog = ("planned", "cancel")
             elif not self.show_conflict():
                 self.dialog = ("book", "leave")
         elif self.page == "recordings":
             self.item = value
             self.heading = value["title"]
             if value["state"] in ("scheduled", "recording"):
-                self.dialog = ("cancel", "planned")
+                self.dialog = ("planned", "cancel")
             elif value["state"] == "failed":
                 if value.get("storage_error"):
                     self.heading = value["title"] + "   ·   " + self.text(value["storage_error"])
