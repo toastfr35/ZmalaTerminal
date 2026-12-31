@@ -110,6 +110,9 @@ try:
                     assert c.bbox('zmala-logo')[2] < c.bbox('settings-title')[0]
                     if editing:
                         assert c.find_withtag('settings-editor')
+                        if key == 'usb_idle_seconds':
+                            assert len(c.find_withtag('settings-timer-option')) == 7  # Six choices and focus outline.
+                            assert c.find_withtag('settings-draft-value')
                         assert not c.find_withtag('settings-card')
                     else:
                         assert len(c.find_withtag('settings-card')) == 6

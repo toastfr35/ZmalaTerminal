@@ -424,7 +424,7 @@ class SettingsView(SystemSettingsView):
             selected = i == draft.index
             fill = BUTTON_GREEN if selected else PANEL
             self.settings_panel(x, y-h/2, card, h, fill, ACCENT if selected else None,
-                                tags='settings-timer-option')
+                                tags=('settings-editor', 'settings-timer-option'))
             self.settings_label(self.settings_value(draft.key, seconds), x+card/2, y,
                                 card-12, 25, FG if selected else MUTED, fill, True, anchor='center',
                                 max_height=h*.75)
