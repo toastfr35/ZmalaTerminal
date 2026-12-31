@@ -159,7 +159,7 @@ class PreviewNavigation(unittest.TestCase):
         times = [entry.start for entry in self.nav.recordings]
         self.assertEqual(times, sorted(times, reverse=True))
         self.nav.open()
-        self.assertEqual(self.nav.dialog, ('Cancel recording', 'Keep recording'))
+        self.assertEqual(self.nav.dialog, ('Keep recording', 'Cancel recording'))
         self.nav.back()
         self.nav.back()
         self.nav.back()
@@ -399,7 +399,7 @@ class SettingsAccess(unittest.TestCase):
             self.assertLess(canvas.bbox(marker)[2], preview.w*.956)
             preview.press('green')
             self.assertEqual(len(preview.images), 1)
-            self.assertEqual(preview.nav.dialog, ('Cancel recording', 'Keep recording'))
+            self.assertEqual(preview.nav.dialog, ('Keep recording', 'Cancel recording'))
             preview.press('left')
             preview.press('green')
             self.assertFalse(canvas.find_withtag('recording-marker'))
