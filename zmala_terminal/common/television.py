@@ -27,6 +27,26 @@ def read(path, default):
         return default
 
 
+def ensure_recording_mount():
+    if USB_MOUNT.is_mount():
+        return True
+    try:
+        subprocess.run(
+            ["sudo", "-n", "/usr/bin/systemctl", "start", "mnt-zmalausb.mount"],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return USB_MOUNT.is_mount()
+
+
+def recording_readable(path):
+    path = Path(path)
+    if USB_MOUNT in path.parents and not ensure_recording_mount():
+        return False
+    return path.is_file()
+
+
 def recording_state(path):
     try:
         return "recorded" if path.stat().st_size else "failed"
@@ -111,7 +131,7 @@ class Television:
     def storage_error(self, item):
         directory = self.file(item).parent
         try:
-            if item.get("usb") and not USB_MOUNT.is_mount():
+            if item.get("usb") and not ensure_recording_mount():
                 return "USB unavailable"
             if not directory.is_dir() or not os.access(directory, os.W_OK):
                 return "USB unavailable" if item.get("usb") else "Storage unavailable"
@@ -460,6 +480,10 @@ class Television:
             if path.exists() and path.stat().st_size:
                 self.viewer = self.worker("follow", str(path))
         elif action == "play":
+            if not recording_readable(target):
+                self.wanted = None
+                self.error = "USB unavailable"
+                return
             self.viewer = self.worker(action, target)
         else:
             self.wanted = None
@@ -569,7 +593,7 @@ class Television:
             (self.root / "scan.progress").unlink(missing_ok=True)
             self.start("scan", None, self.root / "scan.json")
         elif target:
-            if target[0] == "play" and not Path(target[1]).is_file():
+            if target[0] == "play" and not recording_readable(target[1]):
                 self.wanted = None
                 self.error = "USB unavailable"
                 return

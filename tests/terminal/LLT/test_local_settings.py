@@ -255,6 +255,20 @@ class TelevisionTests(unittest.TestCase):
         self.assertEqual(view.index,0)
 
 
+    def test_unmounted_usb_recording_recovers_on_access(self):
+        from zmala_terminal.common import television
+        with tempfile.TemporaryDirectory() as directory:
+            drive = Path(directory)
+            recording = drive / "example.ts"
+            recording.touch()
+            with patch.object(television, "USB_MOUNT", drive), patch.object(
+                Path, "is_mount", side_effect=[False, True, True]
+            ), patch.object(television.subprocess, "run") as mount:
+                self.assertTrue(television.recording_readable(recording))
+                self.assertTrue(television.recording_readable(recording))
+                mount.assert_called_once()
+                self.assertEqual(mount.call_args.args[0][-2:], ["start", "mnt-zmalausb.mount"])
+
     def test_usb_recording_never_falls_back_to_internal_storage(self):
         from zmala_terminal.common import television
         for mounted, free, failure in [(False, 10**9, 'USB unavailable'),

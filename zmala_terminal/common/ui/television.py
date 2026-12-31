@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from zmala_terminal.common.model import State
 from zmala_terminal.common.ui.scene import ART, date_label
-from zmala_terminal.common.television import Television
+from zmala_terminal.common.television import Television, recording_readable
 from zmala_terminal.common.theme import ACCENT, FG, MUTED
 
 NIGHT = "#0c1120"
@@ -269,7 +269,7 @@ class TelevisionView:
                     self.choice = 0
                     self.dialog = ("continue", "restart")
                     return
-                if self.item.get("usb") and not self.tv.usb_asleep() and not self.tv.file(self.item).is_file():
+                if self.item.get("usb") and not self.tv.usb_asleep() and not recording_readable(self.tv.file(self.item)):
                     raise ValueError("USB unavailable")
                 self.tv.restart_id = self.item["id"] if action == "restart" else None
                 self.tv.resume_label = self.text("resume")
