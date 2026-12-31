@@ -603,6 +603,23 @@ class TelevisionTests(unittest.TestCase):
             view.draw_tuning(station)
         self.assertEqual(view.fit.call_args.args[2], 'Later')
 
+    def test_tuning_hd_badge_tracks_logo_or_fallback_bounds(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.w, view.h = 1280, 720
+        view.scale = 1.0
+        view.tv, view.canvas, view.hd_badge = Mock(guide={}), Mock(), Mock()
+        view.canvas.bbox.return_value = (480, 260, 800, 460)
+        view.fit = Mock(return_value=17)
+        for logo in (12, False):
+            view.logo = Mock(return_value=logo)
+            view.draw_tuning(dict(id=3, name="BBC ONE NE&CHD"))
+            view.canvas.bbox.assert_called_with(logo or 17)
+            view.hd_badge.assert_called_with(800, 460 + 19 * view.scale)
+        view.hd_badge.reset_mock()
+        view.draw_tuning(dict(id=4, name="Channel 4"))
+        view.hd_badge.assert_not_called()
+
     def test_saved_recording_routes_green_and_arrows_but_red_exits(self):
         from zmala_terminal.common.television import Television
         from zmala_terminal.common.ui.television import TelevisionView
