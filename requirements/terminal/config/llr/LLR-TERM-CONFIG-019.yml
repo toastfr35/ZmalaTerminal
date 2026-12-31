@@ -102,7 +102,8 @@ text: |
   remember the last displayed position locally per recording across restarts.
   On the next play, offer resume at that time by default or start from the
   beginning. Skip the choice for new recordings. Clear the saved position
-  on completion or deletion. Optional weak deblocking shall
+  on completion or deletion. Selecting Delete in the terminal library shall ask for
+  confirmation with the recording title and Keep selected. Back shall preserve the recording. Optional weak deblocking shall
   affect only playback of interlaced SD MPEG-2 luma before scaling.
   Remember TV programme volume separately from USB call volume. Mute at
   zero and preserve navigation sounds and the recorded stream.

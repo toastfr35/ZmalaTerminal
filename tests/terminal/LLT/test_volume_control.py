@@ -87,6 +87,32 @@ class VolumeTests(unittest.TestCase):
                 self.assertEqual(tv.volume, 95)
             player.close()
 
+    def test_volume_is_available_only_for_playback_and_call_screens(self):
+        from zmala_terminal.common.input_control import InputControl, State
+
+        app = InputControl()
+        app.setup_stage = app.settings_open = False
+        app.engine = Mock()
+        app.model = Mock(state=State.HOME)
+        view = app.television = Mock()
+        view.tv.enabled = True
+        view.tv.wanted = None
+        view.tv.task = 'capture'
+        for view.page in ('home', 'channels', 'guide', 'recordings', 'power', 'live'):
+            with self.subTest(page=view.page):
+                self.assertFalse(app.volume_available())
+        for action in ('watch', 'play'):
+            view.tv.wanted = (action, 'station or recording')
+            self.assertTrue(app.volume_available())
+        view.page = 'family'
+        self.assertTrue(app.volume_available())
+        view.page = 'home'
+        app.model.state = State.IN_CALL
+        self.assertTrue(app.volume_available())
+        app.model.state = State.HOME
+        view.tv.enabled = False
+        self.assertTrue(app.volume_available())
+
     def test_tv_pcm_mute_and_unity(self):
         from zmala_terminal.linux.tv_media import playback_pcm
         samples = bytes([0, 128, 255, 127])

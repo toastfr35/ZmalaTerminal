@@ -30,6 +30,7 @@ TEXT = {
     "keep": ("Keep", "Conserver"),
     "planned": ("Leave as planned", "Maintenir la programmation"),
     "delete": ("Delete", "Supprimer"),
+    "delete_question": ("Delete this recording?", "Supprimer cet enregistrement ?"),
     "play": ("Play", "Lire"),
     "resume": ("Resume", "Reprendre"),
     "continue": ("Resume at", "Reprendre à"),
@@ -300,7 +301,10 @@ class TelevisionView:
                 self.go("guide")
             elif action == "book" and not self.show_conflict():
                 self.tv.schedule(self.channel, *self.programme)
-            elif action in ("delete", "cancel"):
+            elif action == "delete":
+                self.choice = 0
+                self.dialog = ("keep", "confirm_delete")
+            elif action in ("confirm_delete", "cancel") and self.item in self.tv.recordings:
                 self.tv.remove(self.item, action == "cancel")
             elif action in ("play", "continue", "restart"):
                 if action == "play" and self.tv.position_ms(self.item["id"]):
@@ -680,6 +684,10 @@ class TelevisionView:
             self.fit(x, y - 0.085 * self.h, item["title"], 0.74 * self.w)
             self.fit(x, y - 0.03 * self.h, f"{name}  ·  {start:%d/%m %H:%M} – {finish}", 0.74 * self.w)
             y += 0.07 * self.h
+        elif self.dialog == ("keep", "confirm_delete"):
+            self.popup_heading(x, y)
+            self.fit(x, y - 0.046 * self.h, self.text("delete_question"), 0.74 * self.w)
+            y += 0.04 * self.h
         elif self.dialog == ("busy",):
             item = self.tv.active
             name = self.tv.station(item["channel"])["name"]
@@ -706,6 +714,8 @@ class TelevisionView:
                 (cx, y), (0.34 * self.w, 0.115 * self.h), ("#10583c" if active else "#192230", active)
             )
             label = self.text("dismiss" if key in ("busy", "conflict", "storage") else key)
+            if key == "confirm_delete":
+                label = self.text("delete")
             if key == "continue":
                 minutes, seconds = divmod(self.tv.position_ms(self.item["id"]) // 1000, 60)
                 label += f" {minutes} min {seconds:02d} s"
