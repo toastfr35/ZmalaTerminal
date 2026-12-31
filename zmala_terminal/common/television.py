@@ -16,6 +16,7 @@ import uuid
 from zmala_terminal.common.json_storage import write_json
 
 USB_MOUNT = Path("/mnt/zmalausb")
+RECORDING_WAKE_SECONDS = 30
 RESERVE = 512 * 1024 * 1024
 
 
@@ -44,6 +45,7 @@ class Television:
     def __init__(self, root):
         self.root = root
         root.mkdir(exist_ok=True, parents=True)
+        self.usb_power = None
         self.path = root / "tv.json"
         self.state = read(self.path, {})
         if "enabled" not in self.state:
@@ -236,9 +238,26 @@ class Television:
                     break
         return {"channel": channel, "programmes": rows}
 
+    def needs_usb(self, now):
+        if self.task or self.pending_scan or self.wanted:
+            return True
+        return any(
+            item["state"] in ("scheduled", "recording")
+            and item["start"] <= now + RECORDING_WAKE_SECONDS
+            for item in self.recordings
+        )
+
+    def usb_asleep(self):
+        return self.usb_power is not None and self.usb_power.state != "on"
+
     def sync(self, config):
         if not self.messages.empty():
-            source, command, artwork, channel = self.messages.get()
+            message = self.messages.get()
+            source, command, artwork, channel = message
+            if source is config and command and command.get("action") == "delete" and self.usb_asleep():
+                self.usb_power.require()
+                self.messages.put(message)
+                return
             if source is config:
                 self.logos.update(artwork)
                 if type(channel) is int and any(c["id"] == channel for c in self.channels):
@@ -502,6 +521,12 @@ class Television:
     def tick(self, config, available):
         now = time.time()
         self.sync(config)
+        # Keep polling configuration while asleep. Background guide updates
+        # can wait for the next wake without starting a tuner process.
+        if self.usb_asleep() and not self.task:
+            if self.needs_usb(now):
+                self.usb_power.require()
+            return
         self.refresh()
         done = self.process and self.process.poll() is not None
         if self.task == "scan" and done:
@@ -544,6 +569,10 @@ class Television:
             (self.root / "scan.progress").unlink(missing_ok=True)
             self.start("scan", None, self.root / "scan.json")
         elif target:
+            if target[0] == "play" and not Path(target[1]).is_file():
+                self.wanted = None
+                self.error = "USB unavailable"
+                return
             self.start(*target)
         elif self.enabled and self.channels and now > self.next_guide and not self.task:
             self.next_guide = now + 1800

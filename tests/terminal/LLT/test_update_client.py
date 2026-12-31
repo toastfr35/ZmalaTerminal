@@ -178,7 +178,7 @@ class UpdateClientTests(unittest.TestCase):
         client.locked = False
         ManagementLoop.tick_usb(app)
         power.resume.assert_called_once()
-        power.set_mode.assert_called_once_with('camera')
+        power.set_mode.assert_called_once_with('camera', 60)
         power.update.assert_called_once_with(False, 75, False)
         power.refresh.assert_not_called()
         self.assertTrue(client.passive)

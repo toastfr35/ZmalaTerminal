@@ -23,14 +23,18 @@ reviewed: null
 scope: Experimental
 text: |
   Always on shall retain power. Both automatic modes shall switch the shared
-  supply off after 60 seconds of inactivity. Camera only shall ignore the
+  supply off after the configured 60, 120, 180, 300, 600 or 1800 seconds.
+  Default to 180 seconds on TV hubs and retain 60 seconds for non-TV hubs
+  when an older server supplies no interval. Camera only shall ignore the
   battery. Camera and dock mode shall retain or restore power below 25 percent
   or with an unknown battery level. Calls, ringing, camera-based setup, ringtone
   preview and stale application state shall retain or restore power. The idle
   interval shall start when the last activity requiring USB media ends.
-  Browsing, held buttons, call-volume adjustment and changes between automatic
-  modes shall preserve the media idle interval.
+  TV hubs shall wake on remote input and 30 seconds before recording.
+  Pending viewing, scanning, playback and capture shall retain power. Background
+  listings shall wait for wake. On camera-only hardware browsing shall preserve
+  the media idle interval.
 verification: |
-  Exercise the 60-second and 25-percent boundaries and each inhibitor with a
+  Exercise the configurable timer and 25-percent boundaries and each inhibitor with a
   controlled clock. Check all three modes, the missing battery behavior and
   navigation with USB asleep.

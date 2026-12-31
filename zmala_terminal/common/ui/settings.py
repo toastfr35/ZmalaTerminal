@@ -77,6 +77,9 @@ def release_label(version):
 
 class SettingsView(SystemSettingsView):
     def settings_text(self, key):
+        if key == 'usb_idle_seconds':
+            return {'en': 'USB idle timeout', 'fr': "Veille USB apr\u00e8s"}.get(
+                self.language, self.settings_text('usb_power')+' (min)')
         if key in ('view_tv','scan_tv'):
             return self.television.text(key)
         if key == 'server_configuration':
@@ -107,7 +110,7 @@ class SettingsView(SystemSettingsView):
             return self.settings_text('usb_'+value)
         if key == 'language':
             return LANGUAGES[value]['native']
-        if key in ('auto_answer', 'tv_idle_seconds'):
+        if key in ('auto_answer', 'tv_idle_seconds', 'usb_idle_seconds'):
             return self.settings_text('never') if not value else f'{value//60} min' if value % 60 == 0 else f'{value} s'
         if key == 'auto_framing':
             return self.text('yes' if value else 'no')
@@ -168,6 +171,9 @@ class SettingsView(SystemSettingsView):
         self.settings_canvas.create_image(x, y, image=image, anchor='nw', tags=tags)
 
     def settings_icon(self, key, x, y, size, background=PANEL, value=None):
+        if key == 'usb_idle_seconds':
+            self.draw_usb_clock(x, y, size, background)
+            return
         if key in ('view_tv','scan_tv'):
             key = 'tv_setup'
         language = value if key == 'language' else 'en'
@@ -323,7 +329,9 @@ class SettingsView(SystemSettingsView):
         key = draft.key
         self.settings_label(self.settings_text(key), width/2, 132, width-100, 32,
                             bold=True, anchor='center', max_height=88)
-        if key in ('auto_answer', 'tv_idle_seconds', 'ringtone_volume', 'action_sound_volume'):
+        if key == 'usb_idle_seconds':
+            self.draw_usb_timer(width, height)
+        elif key in ('auto_answer', 'tv_idle_seconds', 'ringtone_volume', 'action_sound_volume'):
             self.draw_numeric_setting(width, height)
         elif key != 'ringtone' and len(draft.options) == 2:
             self.draw_setting_choices(width, height, two_boxes=True)
@@ -382,6 +390,47 @@ class SettingsView(SystemSettingsView):
         for x, arrow in ((36, '‹'), (width-36, '›')):
             self.settings_label(arrow, x, (height-12)/2, 40, 36, ACCENT,
                                 anchor='center', max_height=70)
+
+    def draw_usb_clock(self, x, y, size, background):
+        canvas = self.settings_canvas
+        r = size * .39
+        stroke = max(3, round(size * .055 * getattr(self, 'ui_scale', 1)))
+        canvas.create_oval(x-r, y-r, x+r, y+r, fill=background, outline=ACCENT, width=stroke)
+        canvas.create_line(x, y-r*.59, x, y, x+r*.44, y+r*.24,
+                           width=stroke, fill=FG, capstyle='round', joinstyle='round')
+        # A small power symbol ties the timer to the adjacent USB mode card.
+        x, y, r = x+r*.78, y+r*.72, r*.53
+        canvas.create_oval(x-r, y-r, x+r, y+r, fill=BUTTON_GREEN, outline=background, width=stroke)
+        r *= .55
+        canvas.create_arc(x-r, y-r, x+r, y+r, start=130, extent=280, style='arc',
+                          width=max(2, stroke//2), outline=FG)
+        canvas.create_line(x, y-r*1.2, x, y, width=max(2, stroke//2), fill=FG, capstyle='round')
+
+    def draw_usb_timer(self, width, height):
+        draft = self.settings_draft
+        top, bottom = 184, height-193
+        mid = top + (bottom-top)*.29
+        self.draw_usb_clock(width/2-112, mid, min(92, (bottom-top)*.42), BG)
+        self.settings_label(self.settings_value(draft.key, draft.options[draft.index]),
+                            width/2+44, mid, 210, 46, FG, BG, True, anchor='center',
+                            max_height=80, tags='settings-draft-value')
+        gap = 14
+        count = len(draft.options)
+        span = min(width-140, 1030)
+        card = (span-gap*(count-1))/count
+        y, h = top+(bottom-top)*.72, min(94, (bottom-top)*.36)
+        for i, seconds in enumerate(draft.options):
+            x = (width-span)/2 + i*(card+gap)
+            selected = i == draft.index
+            fill = BUTTON_GREEN if selected else PANEL
+            self.settings_panel(x, y-h/2, card, h, fill, ACCENT if selected else None,
+                                tags=('settings-editor', 'settings-timer-option'))
+            self.settings_label(self.settings_value(draft.key, seconds), x+card/2, y,
+                                card-12, 25, FG if selected else MUTED, fill, True, anchor='center',
+                                max_height=h*.75)
+        if self.model.config.get('usb_power', 'always_on') == 'always_on':
+            self.settings_label(self.settings_text('usb_power')+' \u00b7 '+self.settings_text('usb_always_on'),
+                                width/2, height-116, width-80, 16, MUTED, anchor='center', max_height=32)
 
     def draw_numeric_setting(self, width, height):
         draft = self.settings_draft

@@ -10,7 +10,7 @@ import time
 import wave
 from zmala_terminal.linux.nuroum import supported_name, playback_device
 from zmala_terminal.linux.sound_levels import ToneLevels, playback_environment
-from zmala_terminal.common.usb_policy import should_power_off
+from zmala_terminal.common.usb_policy import should_power_off, IDLE_SECONDS
 
 HELPER = '/usr/local/libexec/zmala-usb-power'
 
@@ -39,6 +39,7 @@ class UsbPower:
         self.preserve_shutdown = defer
         self.active, self.battery, self.ringing = True, None, False
         self.mode = 'always_on'
+        self.idle_seconds = IDLE_SECONDS
         self.updated = self.last_use = time.monotonic()
         self.state = 'starting' if self.enabled else 'unsupported'
         self.powered = None  # Confirmed supply state, independent of camera readiness.
@@ -86,11 +87,12 @@ class UsbPower:
             return self.powered
 
     # @llr LLR-TERM-POWER-013
-    def set_mode(self, mode):
+    def set_mode(self, mode, idle_seconds=IDLE_SECONDS):
         with self.lock:
-            if mode == self.mode:
+            if mode == self.mode and idle_seconds == self.idle_seconds:
                 return
             self.mode = mode
+            self.idle_seconds = idle_seconds
             self.wake_serial += 1
         self.changed.set()
 
@@ -297,7 +299,7 @@ class UsbPower:
                         next_attempt = 0  # A new media request or mode change bypasses backoff.
                     # A stalled UI or stale battery must never leave the charger off.
                     active = self.active or now - self.updated > 10
-                    off = should_power_off(now, self.last_use, active, self.battery, self.mode)
+                    off = should_power_off(now, self.last_use, active, self.battery, self.mode, self.idle_seconds)
                     state = self.state
                     # Recover confirmed power after a failed or interrupted
                     # transition before considering another idle shutdown.
@@ -321,7 +323,7 @@ class UsbPower:
                         # A call may request wake after this worker's snapshot.
                         # Claim the transition under the same lock as require().
                         if desired == 'off' and not should_power_off(time.monotonic(), self.last_use,
-                                self.active or time.monotonic() - self.updated > 10, self.battery, self.mode):
+                                self.active or time.monotonic() - self.updated > 10, self.battery, self.mode, self.idle_seconds):
                             continue
                         self.state = 'switching'
                         self.powered = None

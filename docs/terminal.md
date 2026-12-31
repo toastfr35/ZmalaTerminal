@@ -236,11 +236,14 @@ reconnection. It controls the supported case fan during connected calls. Device
 work that can block runs separately from display updates.
 
 Optional USB power control can turn off the shared camera and charger supply
-after 60 seconds of inactivity. Camera-only mode ignores the battery. Camera
+after 1, 2, 3, 5, 10 or 30 minutes of inactivity (default 3 minutes). Camera-only mode ignores the battery. Camera
 and dock mode keeps power on when the battery is below 25% or unknown.
 Calls, audible ringtone previews and camera-based setup request power restoration.
-Navigation, call-volume adjustments and ordinary Settings changes preserve USB
-sleep. The webcam indicator reports confirmed hub power.
+With a TV tuner, any remote input wakes USB. Viewing, recording, playback and
+scans keep it awake. The terminal wakes 30 seconds before a recording. It
+unmounts the configured recording stick before power-off and keeps the hub on
+if the drive is busy or an unrelated device is attached. On camera-only
+hardware, ordinary navigation preserves USB sleep. The webcam indicator reports confirmed hub power.
 
 ### 15. Maintenance and diagnostics
 

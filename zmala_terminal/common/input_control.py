@@ -9,12 +9,15 @@ from zmala_terminal.common.volume_control import VolumeControl
 class InputControl:
     # @llr LLR-TERM-POWER-014, LLR-TERM-MAINT-028
     def input_activity(self):
-        """Record navigation activity independently of USB media use."""
+        """On a TV hub, begin waking the tuner before a channel is selected."""
         client = getattr(self, "update_client", None)
         if client:
             if client.locked:
                 return
             client.activity()
+        view = getattr(self, 'television', None)
+        if view and view.tuner_present and getattr(self, 'usb_power', None):
+            self.usb_power.require()
         self.last_button = time.monotonic()
 
     def bind_inputs(self):

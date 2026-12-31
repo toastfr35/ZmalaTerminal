@@ -124,6 +124,7 @@ text: |
   shall return to the same action without executing it. Confirmed host
   shutdown and reboot shall request the corresponding orderly system action.
   The Windows acceptance fixture shall simulate all three actions.
+  USB idle time shall offer 1, 2, 3, 5, 10 and 30 minutes independently of TV standby.
   USB power shall offer three wrapping choices with the saved mode shown in
   the main carousel. Accept shall save through the authenticated settings
   endpoint. Cancel shall discard the draft.
