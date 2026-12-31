@@ -503,6 +503,19 @@ class TelevisionTests(unittest.TestCase):
         # Do not block playback forever if a broadcast loses a stream.
         self.assertIs(next(ordered_packets(iter(video * 26))), video[0])
 
+    def test_hd_guide_fills_gaps_without_replacing_native_or_regional_listings(self):
+        from zmala_terminal.common.television import guide_with_simulcasts
+        channels = [dict(id=1, number=1, name="BBC ONE NE&C"),
+                    dict(id=2, number=101, name="BBC ONE NE&CHD"),
+                    dict(id=3, number=101, name="BBC ONE Yks HD")]
+        events = [(1, 100, 160, "Now"), (1, 160, 200, "Next"), (1, 200, 260, "SD show"),
+                  (2, 205, 265, "HD special"), (1, 265, 300, "Later")]
+        guide = guide_with_simulcasts(channels, events)
+        self.assertEqual([v[2] for v in sorted(guide[2].values())],
+                         ["Now", "Next", "HD special", "Later"])
+        self.assertNotIn(3, guide)
+        self.assertEqual(len(guide[1]), 4)
+
     def test_short_live_probe_can_report_h264_before_height(self):
         from types import SimpleNamespace
         from zmala_terminal.linux.tv_media import hd_h264

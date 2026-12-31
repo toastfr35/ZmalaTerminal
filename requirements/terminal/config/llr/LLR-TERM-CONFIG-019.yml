@@ -77,6 +77,9 @@ text: |
   current programme title beneath it when available.
   When reopening the channel list, restore the last highlighted or tuned
   service by ID for this session. Select the first visible service if absent.
+  Fill missing Freeview HD listings from the unambiguous SD simulcast with the
+  matching logical channel and regional name. Native HD events take precedence.
+  Keep the HD service identity for playback, remote listings and recording.
   Keep now and next titles on one line within their channel list cells.
   Truncate overflowing titles with a measured ellipsis.
   Block overlapping bookings before offering or confirming a recording.
