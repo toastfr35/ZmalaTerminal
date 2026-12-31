@@ -62,6 +62,8 @@ text: |
   preserve capture. For another channel show the recording and end time.
   Use accelerated colour conversion and scaling when available. Deinterlace
   standard definition broadcasts at field rate on the accelerated display.
+  For HD H.264 playback, decode ahead of presentation with bounded buffering
+  and retain audio/video timing across channel changes and recording seeks.
   For live, recorded and in-progress viewing, select 1920x1080 progressive
   at 50 Hz on a single active HDMI output advertising that mode. Otherwise
   retain the current mode. Restore the previous mode on exit or interruption.

@@ -5,10 +5,12 @@ import ctypes
 import json
 import mmap
 import os
+import queue
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 from zmala_terminal.common.json_storage import write_json
@@ -241,6 +243,7 @@ class PlaybackStats:
 
 
 AUDIO_LEAD = 0.2
+AUDIO_END = object()
 
 
 def ordered_packets(packets):
@@ -255,9 +258,9 @@ def ordered_packets(packets):
                 v.dts is not None and float(a.pts * a.time_base) - AUDIO_LEAD <= float(v.dts * v.time_base)
             )
             yield (audio if audio_first else video).popleft()
-        for queue in (audio, video):
-            if len(queue) > 100:
-                yield queue.popleft()
+        for pending in (audio, video):
+            if len(pending) > 100:
+                yield pending.popleft()
     yield from audio
     yield from video
 
@@ -387,6 +390,83 @@ def finish_audio(audio, interrupt):
         audio.wait()
 
 
+def decoded_frames(media, deinterlacer):
+    import av
+
+    for packet in ordered_packets(media.demux(video=0, audio=0)):
+        try:
+            for frame in packet.decode():
+                if deinterlacer and packet.stream.type == "video":
+                    yield from deinterlacer.frames(frame)
+                else:
+                    yield frame
+        except av.error.InvalidDataError:
+            continue
+        if packet.stream.type == "audio" and not packet.size:
+            yield AUDIO_END
+
+
+def hd_h264(video):
+    # The short live probe can identify H.264 before the first sequence header supplies the height.
+    return video.name == "h264" and (video.height == 0 or video.height >= 720)
+
+
+def ordered_hd_frames(frames):
+    """Schedule decoded pictures by presentation time, including the ALSA lead."""
+    import av
+
+    video, audio = deque(), deque()
+    for frame in frames:
+        if frame is AUDIO_END:
+            continue  # finish_audio drains the HD output after the remaining queued frames.
+        pending = audio if isinstance(frame, av.AudioFrame) else video
+        pending.append(frame)
+        while video and audio:
+            v, a = video[0].time, audio[0].time
+            yield (audio if a is None or (v is not None and a - AUDIO_LEAD <= v) else video).popleft()
+        if len(pending) > (16 if pending is audio else 8):
+            yield pending.popleft()
+    yield from video
+    yield from audio
+
+
+def buffered_hd_frames(frames):
+    """Overlap decoding with display waits. Stop the reader before a recording seek."""
+    ready = queue.Queue(maxsize=12)
+    stopped = threading.Event()
+    end = object()
+
+    def publish(frame):
+        while not stopped.is_set():
+            try:
+                ready.put(frame, timeout=0.05)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def decode_ahead():
+        try:
+            for frame in ordered_hd_frames(frames):
+                if not publish(frame):
+                    return
+        except Exception as error:
+            publish(error)
+        finally:
+            publish(end)
+
+    reader = threading.Thread(target=decode_ahead, name="tv-hd-decode", daemon=True)
+    reader.start()
+    try:
+        while (frame := ready.get()) is not end:
+            if isinstance(frame, Exception):
+                raise frame
+            yield frame
+    finally:
+        stopped.set()
+        reader.join()
+
+
 def play_segment(media, display, volume, controls, origin, target, started):
     """Run until EOF or a control change. Never reuse queued sound or filter history after a seek."""
     import av
@@ -403,64 +483,64 @@ def play_segment(media, display, volume, controls, origin, target, started):
     first = None
     audio = None if controls and controls.paused else open_audio()
     finished = False
+    frames = decoded_frames(media, deinterlacer if display.gpu else None)
+    video = media.streams.video[0].codec_context
+    hd = hd_h264(video)
+    if hd:
+        frames = buffered_hd_frames(frames)
     try:
-        for packet in ordered_packets(media.demux(video=0, audio=0)):
-            try:
-                frames = packet.decode()
-                if display.gpu and packet.stream.type == "video":
-                    frames = [output for raw in frames for output in deinterlacer.frames(raw)]
-            except av.error.InvalidDataError:
+        for frame in frames:
+            if frame is AUDIO_END:
+                if audio:
+                    close_audio_input(audio)
                 continue
-            for frame in frames:
-                is_audio = isinstance(frame, av.AudioFrame)
-                if target is not None and (frame.time is None or frame.time < target):
+            is_audio = isinstance(frame, av.AudioFrame)
+            if target is not None and (frame.time is None or frame.time < target):
+                continue
+            if controls and controls.paused and is_audio:
+                continue
+            if frame.time is not None:
+                timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
+                now = time.monotonic()
+                if first is None or abs(first + timestamp - now) > 2:
+                    first = now - timestamp + (0.2 if hd else 0)
+                delay = first + timestamp - now
+                if not is_audio and delay < -0.15:
+                    stats.late += 1
                     continue
-                if controls and controls.paused and is_audio:
-                    continue
+                if delay > 0:
+                    time.sleep(delay)
+            volume.refresh()
+            if is_audio:
+                if audio.poll() is None:
+                    for chunk in resample.resample(frame):
+                        try:
+                            pcm = bytes(chunk.planes[0])[: chunk.samples * 4]
+                            audio.stdin.write(playback_pcm(pcm, volume.percent))
+                        except BrokenPipeError:
+                            break
+                continue
+            if controls:
                 if frame.time is not None:
-                    timestamp = frame.time - (AUDIO_LEAD if is_audio else 0)
-                    now = time.monotonic()
-                    if first is None or abs(first + timestamp - now) > 2:
-                        first = now - timestamp
-                    delay = first + timestamp - now
-                    if not is_audio and delay < -0.15:
-                        stats.late += 1
-                        continue
-                    if delay > 0:
-                        time.sleep(delay)
-                volume.refresh()
-                if isinstance(frame, av.AudioFrame):
-                    if audio.poll() is None:
-                        for chunk in resample.resample(frame):
-                            try:
-                                pcm = bytes(chunk.planes[0])[: chunk.samples * 4]
-                                audio.stdin.write(playback_pcm(pcm, volume.percent))
-                            except BrokenPipeError:
-                                break
-                    continue
-                if controls:
-                    if frame.time is not None:
-                        controls.position = max(0, frame.time - origin)
-                    controls.draw()
-                if stats.previous is None:
-                    root.geometry("+0+0")
-                    root.update_idletasks()
-                display.show(frame)
-                if controls and frame.time is not None:
-                    volume.remember(controls.position)
+                    controls.position = max(0, frame.time - origin)
+                controls.draw()
+            if stats.previous is None:
+                root.geometry("+0+0")
+                root.update_idletasks()
+            display.show(frame)
+            if controls and frame.time is not None:
+                volume.remember(controls.position)
+            root.update()
+            if stats.previous is None:
+                print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
+            stats.present()
+            if controls and (controls.paused or controls.poll()):
                 root.update()
-                if stats.previous is None:
-                    print(f"TV first frame in {time.monotonic() - started:.3f}s", file=sys.stderr)
-                stats.present()
-                if controls and (controls.paused or controls.poll()):
-                    root.update()
-                    return True
-            # DVB recordings may end with video packets after the audio stream drains.
-            if audio and packet.stream.type == "audio" and not packet.size:
-                close_audio_input(audio)
+                return True
         finished = True
         return False
     finally:
+        frames.close()
         if audio:
             finish_audio(audio, not finished)
 
@@ -493,6 +573,13 @@ def decode(source, volume_fd=None, resume=None):
                 "merge_pmt_versions": "1",
             },
         ) as media:
+            video = media.streams.video[0].codec_context
+            if hd_h264(video):
+                # UK HD broadcasts can have a single slice per picture. Decode
+                # adjacent pictures concurrently before filtering them in order.
+                print(f"TV H.264 decode ahead (probed height {video.height})", file=sys.stderr)
+                video.thread_type = "AUTO"
+                video.thread_count = 3
             origin = (media.start_time or 0) / av.time_base
             controls = None
             target = None
