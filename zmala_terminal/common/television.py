@@ -54,6 +54,35 @@ def recording_state(path):
         return "failed"
 
 
+def guide_with_simulcasts(channels, events):
+    guide = {}
+    for sid, start, end, title in events:
+        guide.setdefault(sid, {})[start] = (start, end, title)
+
+    # Match the Freeview logical channel pair AND the full service name.
+    # Regional suffixes are significant, including in names like BBC ONE NE&CHD.
+    sd_numbers = {101: 1, 102: 2, 103: 3, 104: 4, 105: 5, 106: 9, 107: 23, 203: 201, 204: 202}
+    for channel in channels:
+        number = channel.get("number")
+        name = channel["name"].strip().casefold()
+        if number not in sd_numbers or not name.endswith("hd"):
+            continue
+        sd_name = name[:-2].rstrip()
+        matches = [c["id"] for c in channels if c.get("number") == sd_numbers[number]
+                   and c["name"].strip().casefold() == sd_name]
+        if len(matches) != 1:
+            continue
+        hd = guide.setdefault(channel["id"], {})
+        native = sorted(hd.values())
+        index = 0
+        for start, end, title in sorted(guide.get(matches[0], {}).values()):
+            while index < len(native) and native[index][1] <= start:
+                index += 1
+            if index == len(native) or end <= native[index][0]:
+                hd[start] = (start, end, title)
+    return guide
+
+
 def detected():
     return Path("/dev/dvb/adapter0/frontend0").exists() and any(
         file.read_text().strip() == "2040" for file in Path("/sys/bus/usb/devices").glob("*/idVendor")
@@ -496,14 +525,17 @@ class Television:
     def refresh(self):
         path = self.root / "guide.json"
         if path.exists() and path.stat().st_mtime != self.guide_stamp:
-            self.guide_stamp = path.stat().st_mtime
-            for sid, start, end, title in read(path, []):
-                self.guide.setdefault(sid, {})[start] = (start, end, title)
+            stamp = path.stat().st_mtime
+            events = read(path, None)
+            if events is not None:
+                self.guide = guide_with_simulcasts(self.channels, events)
+                self.guide_stamp = stamp
 
     def finish_scan(self):
         found = read(self.root / "scan.json", [])
         if found and self.process.returncode == 0:
             self.channels = found
+            self.guide_stamp = 0
             write_json(self.root / "channels.json", found)
             self.state["result_scan"] = f"{len(found)} channels"
             self.next_guide = 0
