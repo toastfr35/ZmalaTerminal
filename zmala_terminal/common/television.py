@@ -17,6 +17,7 @@ from zmala_terminal.common.json_storage import write_json
 
 USB_MOUNT = Path("/mnt/zmalausb")
 RECORDING_WAKE_SECONDS = 30
+RECORDING_PADDING_SECONDS = 120
 RESERVE = 512 * 1024 * 1024
 
 
@@ -292,7 +293,7 @@ class Television:
             return True
         return any(
             item["state"] in ("scheduled", "recording")
-            and item["start"] <= now + RECORDING_WAKE_SECONDS
+            and item["start"] <= now + RECORDING_PADDING_SECONDS + RECORDING_WAKE_SECONDS
             for item in self.recordings
         )
 
@@ -545,9 +546,18 @@ class Television:
         self.stop()
         self.save()
 
+    def capture_end(self, item):
+        end = item["end"]
+        stop = end + RECORDING_PADDING_SECONDS
+        for other in self.recordings:
+            if other["state"] == "scheduled" and other["start"] >= end:
+                # Share short gaps between the outgoing and incoming recordings.
+                stop = min(stop, end + (other["start"] - end) / 2)
+        return stop
+
     def process_due_recording(self, now):
         for item in self.recordings:
-            if item["state"] not in ("scheduled", "recording") or item["start"] > now:
+            if item["state"] not in ("scheduled", "recording") or item["start"] - RECORDING_PADDING_SECONDS > now:
                 continue
             if item["state"] == "scheduled" and self.usb_enabled:
                 item["usb"] = True
@@ -589,7 +599,7 @@ class Television:
             self.finish_scan()
         if self.task == "capture":
             item = self.active
-            if not done and now < item["end"]:
+            if not done and now < self.capture_end(item):
                 self.follow_capture(available)
                 return
             self.stop()

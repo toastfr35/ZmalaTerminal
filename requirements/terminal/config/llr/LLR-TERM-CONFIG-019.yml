@@ -57,7 +57,9 @@ text: |
   playback or capture, attempt to mount the configured key if it is unmounted. If the volume
   is absent, unwritable or at the reserve, skip the recording and show a
   storage error without falling back to internal storage. Scheduled captures take
-  priority over live viewing. Watch on the recording channel shall follow
+  priority over live viewing. Capture up to two minutes before and after the listed
+  programme. Share shorter gaps between adjacent recordings equally and preserve
+  the listed times for display and conflict checks. Watch on the recording channel shall follow
   the growing recording near live without retuning. Leaving playback shall
   preserve capture. For another channel show the recording and end time.
   Use accelerated colour conversion and scaling when available. Deinterlace

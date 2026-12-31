@@ -757,6 +757,24 @@ class TelevisionTests(unittest.TestCase):
                     self.assertEqual(view.tv.wanted, ('play', str(view.tv.file(view.item))))
                     self.assertEqual(view.tv.restart_id, 'sample' if choice else None)
 
+    def test_recording_padding_shares_gaps(self):
+        from zmala_terminal.common.television import Television
+        with tempfile.TemporaryDirectory() as directory:
+            tv = Television(Path(directory))
+            first = dict(id='one', channel=1, start=1000, end=1300, state='scheduled')
+            second = dict(id='two', channel=2, start=1420, end=1600, state='scheduled')
+            tv.recordings.extend([first, second])
+            tv.channels = [dict(id=1), dict(id=2)]
+            tv.start = Mock()
+            self.assertFalse(tv.process_due_recording(879))
+            self.assertTrue(tv.process_due_recording(880))
+            self.assertIs(tv.active, first)
+            self.assertEqual(tv.capture_end(first), 1360)
+            second['start'] = 1300
+            self.assertEqual(tv.capture_end(first), 1300)
+            self.assertEqual(tv.capture_end(second), 1720)
+            self.assertEqual((first['start'], first['end']), (1000, 1300))
+
     def test_recording_progress_pause_bounds_and_expiry(self):
         from zmala_terminal.linux import recording_controls as rc
         root = Mock()

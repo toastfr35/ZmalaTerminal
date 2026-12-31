@@ -163,7 +163,7 @@ class UsbPowerTests(unittest.TestCase):
             tv.pending_scan = False
             tv.usb_power = Mock(state='off')
             tv.start = Mock()
-            tv.recordings.append(dict(start=130, end=160, state='scheduled'))
+            tv.recordings.append(dict(start=250, end=280, state='scheduled'))
             self.assertFalse(tv.needs_usb(99))
             self.assertTrue(tv.needs_usb(100))
             with patch('time.time', return_value=99):
