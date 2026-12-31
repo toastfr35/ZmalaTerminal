@@ -104,13 +104,20 @@ class ScrollingTitle(tk.Canvas):
         self.line = self.create_text(1, self.y, anchor="w", text=text, fill=FG, font=font)
         self.overflow = overflow
         self.speed = 54 * scale
+        self.restart()
+
+    def restart(self):
+        self.coords(self.line, 1, self.y)
         self.started = time.monotonic() + 1
         self.timer = self.after(1000, self.advance)
 
     def advance(self):
         offset = min(self.overflow, max(0, time.monotonic() - self.started) * self.speed)
         self.coords(self.line, 1 - offset, self.y)
-        self.timer = self.after(32, self.advance) if offset < self.overflow else None
+        if offset < self.overflow:
+            self.timer = self.after(32, self.advance)
+        else:
+            self.timer = self.after(1000, self.restart)
 
     def destroy(self):
         if self.timer is not None:
