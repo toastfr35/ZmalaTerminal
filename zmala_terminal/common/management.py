@@ -4,6 +4,7 @@ import math
 import queue
 import time
 from zmala_terminal.common import server_sync
+from zmala_terminal.common.usb_policy import IDLE_SECONDS, TV_IDLE_SECONDS
 from zmala_terminal.common.callbacks import CallbackResult
 from zmala_terminal.common.model import State
 from zmala_terminal.common.peripherals import collect_peripheral_status
@@ -54,12 +55,14 @@ class ManagementLoop:
                     power.resume()
                 elif client and client.passive:
                     return  # An idle tick must not wake genuinely sleeping media.
-            mode = (self.model.config or {}).get('usb_power', 'always_on')
-            # The Pi 4 switches the entire USB hub, including the tuner.
-            if getattr(self,'television',None) and self.television.tuner_present:
-                mode = 'always_on'
-            power.set_mode(mode)
-            active = bool(self.setup_stage in USB_SETUP_STAGES or self.scanner or self.model.state in USB_CALL_STATES
+            config = self.model.config or {}
+            view = getattr(self, 'television', None)
+            tv = view.tv if view and view.tuner_present else None
+            default = TV_IDLE_SECONDS if tv else IDLE_SECONDS
+            power.set_mode(config.get('usb_power', 'always_on'), config.get('usb_idle_seconds', default))
+            if tv:
+                tv.usb_power = power
+            active = bool((tv and tv.needs_usb(time.time())) or self.setup_stage in USB_SETUP_STAGES or self.scanner or self.model.state in USB_CALL_STATES
                           or self.engine and self.engine.call or power.ringtone_preview_status in ('waiting', 'playing')
                           or power.playback_active)
             power.update(active, self.presenter_input.battery, self.model.state == State.RINGING)

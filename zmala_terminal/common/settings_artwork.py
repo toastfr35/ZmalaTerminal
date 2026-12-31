@@ -11,6 +11,8 @@ LANGUAGE_FLAGS = {
 
 # @llr LLR-TERM-CONFIG-019
 def artwork_path(key, language='en'):
+    if key == 'usb_idle_seconds':
+        key = 'usb_power'
     if key == 'language':
         return ASSETS / 'flags' / (LANGUAGE_FLAGS[language]+'.png')
     return ASSETS / (key+'.png')

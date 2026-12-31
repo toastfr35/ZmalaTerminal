@@ -119,7 +119,7 @@ records installer confirmation of two-way media using the app over mobile data.
 - Settings writable by the Terminal are language, auto_answer,
   auto_answer_seconds, auto_framing, c20_speaker_volume, ringtone_volume,
   action_sound_volume, carousel_portraits, tv_idle_seconds, ringtone,
-  usb_power, tv_profile and tv_test_results.
+  usb_power, usb_idle_seconds, tv_profile and tv_test_results.
   The shared language catalogue supplies allowed language codes. Volume
   values are integer 0–100, portrait counts are 3 or 5, and TV idle delay
   is 0, 30, 60, 120, 300, 600, 1200 or 1800 seconds. Zero means disabled.
@@ -130,7 +130,9 @@ records installer confirmation of two-way media using the app over mobile data.
   The audio profile is normal or speech.
 - USB power is always_on, camera or camera_and_dock. The Server defaults to
   always_on for existing profiles. On supported Pi 4 terminals, the two
-  automatic modes switch the shared USB supply after 60 seconds idle. Camera
+  automatic modes use usb_idle_seconds (60, 120, 180, 300, 600 or 1800,
+  default 180). Older peers can omit this field. TV terminals wake on input
+  and 30 seconds before scheduled recording. Camera
   and dock mode retains or restores power below 25% battery or when the
   reading is unavailable.
 - The TV profile is samsung, cec or an empty value for a local selection.

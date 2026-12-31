@@ -3,7 +3,7 @@ import re
 from zmala_terminal.common.localization import LANGUAGES
 from zmala_terminal.common.local_settings import TV_IDLE_DELAYS
 from zmala_terminal.common.video_settings import FRAME_RATES
-from zmala_terminal.common.usb_policy import USB_POWER_MODES
+from zmala_terminal.common.usb_policy import USB_POWER_MODES, USB_IDLE_DELAYS
 
 
 # @llr LLR-TERM-COM-004
@@ -35,6 +35,9 @@ def validate(config, device_id):
     if 'tv_idle_seconds' in config and (type(config['tv_idle_seconds']) is not int
                                         or config['tv_idle_seconds'] not in TV_IDLE_DELAYS):
         raise ValueError('Unsupported TV idle timeout')
+    if 'usb_idle_seconds' in config and (type(config['usb_idle_seconds']) is not int
+                                         or config['usb_idle_seconds'] not in USB_IDLE_DELAYS):
+        raise ValueError('Unsupported USB idle timeout')
     if config.get('usb_power', 'always_on') not in USB_POWER_MODES:
         raise ValueError('Unsupported USB power mode')
     if config.get('tv_profile', '') not in ('', 'samsung', 'cec'):

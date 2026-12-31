@@ -21,7 +21,11 @@ reviewed: null
 scope: Experimental
 text: |
   The power helper shall reject power-off while another peripheral or open media
-  handle is present. Playback handles positively identified as onboard VC4 HDMI
+  handle is present. A soloHD and the dedicated single-partition recording
+  stick are permitted with the camera. Require idle DVB handles and a clean
+  unmount before removing power. Abort on failure and restore power and mount.
+  Deauthorize the tuner and let the kernel rediscover it on wake.
+  Playback handles positively identified as onboard VC4 HDMI
   shall not block USB power-off. It shall deauthorize C10/C20 interfaces before switching off. Wake
   shall wait for audio and video enumeration. The SDK owner thread shall refresh
   devices and restore volume before media readiness. While C10/C20 enumeration or

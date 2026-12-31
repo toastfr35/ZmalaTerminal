@@ -98,6 +98,67 @@ def onboard_hdmi_pcm(node, sound=Path('/sys/class/sound')):
         return False
 
 
+CAMERAS = {('0525', 'a4ad'), ('0525', 'a4b0')}
+SOLO_HD = ('2040', '8268')
+RECORDINGS = Path('/mnt/zmalausb')
+MOUNT_UNIT = 'mnt-zmalausb.mount'
+
+
+def recording_disk():
+    """Only the single-partition recording stick selected by the host is eligible."""
+    unit = Path('/etc/systemd/system') / MOUNT_UNIT
+    match = re.search(r'^What=/dev/disk/by-uuid/([0-9A-F]{4}-[0-9A-F]{4})$', unit.read_text(), re.M)
+    if not match or not RECORDINGS.is_mount():
+        raise RuntimeError('Recording drive not mounted or not configured')
+    device = (Path('/dev/disk/by-uuid') / match[1]).resolve(strict=True)
+    partition = (Path('/sys/class/block') / device.name).resolve(strict=True)
+    disk = partition.parent
+    if not (partition/'partition').exists() or list(disk.glob('*/partition')) != [partition/'partition']:
+        raise RuntimeError('Unexpected recording disk layout')
+    if device.stat().st_rdev != RECORDINGS.stat().st_dev:
+        raise RuntimeError('Wrong recording drive')
+    return disk, device
+
+
+def check_unused(nodes):
+    if nodes:
+        opened = subprocess.run(['/usr/bin/fuser', *map(str, nodes)], capture_output=True, timeout=5)
+        if opened.returncode != 1:
+            raise RuntimeError('Camera or audio still open; leaving USB power on')
+
+
+def prepare_drive(disk, partition):
+    if any((disk/'holders').iterdir()) or any((disk/partition.name/'holders').iterdir()):
+        raise RuntimeError('Recording drive has other users')
+    run('/usr/bin/systemctl', 'stop', MOUNT_UNIT)
+    numbers = {(path/'dev').read_text().strip() for path in (disk, disk/partition.name)}
+    if RECORDINGS.is_mount() or any(line.split()[2] in numbers
+                                    for line in Path('/proc/self/mountinfo').read_text().splitlines()):
+        raise RuntimeError('Recording drive is still mounted')
+    check_unused([partition, Path('/dev') / disk.name])
+
+
+def equipment(attached):
+    cameras, tuners, disks = [], [], []
+    for path, identity in attached:
+        if identity in CAMERAS:
+            cameras.append(path)
+        elif identity == SOLO_HD:
+            tuners.append(path)
+        elif (path/'bDeviceClass').exists() and any(path.glob('*:*/host*')):
+            disks.append(path)
+        else:
+            raise RuntimeError('Other USB peripherals present; leaving power on')
+    if len(cameras) != 1:
+        raise RuntimeError('Expected exactly one C10 or C20 before powering down')
+    if len(tuners) > 1 or len(disks) > 1 or (disks and not tuners):
+        raise RuntimeError('Unexpected TV USB configuration')
+    drive = recording_disk() if disks else None
+    if drive and disks[0].resolve() not in drive[0].parents:
+        raise RuntimeError('Other USB storage present')
+    return cameras + tuners, drive
+
+
 def power(action):
     # @llr LLR-TERM-MAINT-028
     if action == 'restore':
@@ -112,31 +173,35 @@ def power(action):
         switch('on')
         return
     attached = devices()
-    if any(identity not in (('0525', 'a4ad'), ('0525', 'a4b0')) for _, identity in attached):
-        raise RuntimeError('Other USB peripherals present; leaving power on')
-    if len(attached) != 1:
-        raise RuntimeError('Expected exactly one C10 or C20 before powering down')
+    media, drive = equipment(attached)
     nodes = list(Path('/dev').glob('video*'))
     nodes.extend(node for node in Path('/dev/snd').glob('pcm*') if not onboard_hdmi_pcm(node))
-    if nodes:
-        opened = subprocess.run(['/usr/bin/fuser', *map(str, nodes)], capture_output=True, timeout=5)
-        if opened.returncode != 1:  # 0 = open, other errors are not evidence of inactivity.
-            raise RuntimeError('Camera or audio still open; leaving USB power on')
-    camera = attached[0][0]
-    authorized = camera / 'authorized'
-    if authorized.read_text().strip() != '1':
+    if len(media) > 1:
+        nodes.extend(Path('/dev/dvb').glob('adapter*/*'))
+    check_unused(nodes)
+    controls = [device/'authorized' for device in media]
+    if any(node.read_text().strip() != '1' for node in controls):
         raise RuntimeError('Camera is not authorized; leaving USB power on')
     try:
-        # Gracefully detach all C20 interfaces before removing the shared supply.
-        authorized.write_text('0')
+        if drive:
+            prepare_drive(*drive)
+        if len(media) > 1:
+            if sorted(devices()) != sorted(attached):
+                raise RuntimeError('USB topology changed')
+            check_unused(nodes)
+        for node in controls:
+            node.write_text('0')
         switch('off')
     except Exception:
         print('USB power-off failed; restoring power', file=sys.stderr, flush=True)
         try:
             switch('on')
         finally:
-            if authorized.exists():
-                authorized.write_text('1')
+            for node in controls:
+                if node.exists():
+                    node.write_text('1')
+            if drive and not RECORDINGS.is_mount():
+                run('/usr/bin/systemctl', '--no-block', 'start', MOUNT_UNIT)
         raise
 
 

@@ -269,7 +269,7 @@ class TelevisionView:
                     self.choice = 0
                     self.dialog = ("continue", "restart")
                     return
-                if self.item.get("usb") and not self.tv.file(self.item).is_file():
+                if self.item.get("usb") and not self.tv.usb_asleep() and not self.tv.file(self.item).is_file():
                     raise ValueError("USB unavailable")
                 self.tv.restart_id = self.item["id"] if action == "restart" else None
                 self.tv.resume_label = self.text("resume")

@@ -1,7 +1,7 @@
 # @test T-LLT-037
 # @requirements LLR-TERM-POWER-012, LLR-TERM-POWER-013, LLR-TERM-POWER-014, LLR-TERM-POWER-015, LLR-TERM-POWER-016, LLR-TERM-POWER-017, LLR-TERM-MAINT-028
 # @environment portable
-# @plan Verify either supported USB identity may power down, but unrelated devices cannot. Control time, remote battery, hub status, input, previews and calls with mocked USB helpers. Assert three modes, sixty seconds after media activity ends, no USB activity from navigation, battery boundaries, immediate media wake requests, readiness gating, bounded retries and truthful power indication. Inject applied-volume status and worker time to verify ringing only after nonzero mixer convergence, atomic power telemetry, ringer termination escalation and unconditional shutdown power restoration.
+# @plan Check TV hub navigation wake, USB timer choices, recording pre-wake, protected activity and unmount refusal. Verify either supported USB identity may power down, but unrelated devices cannot. Control time, remote battery, hub status, input, previews and calls with mocked USB helpers. Assert three modes, sixty seconds after media activity ends, no USB activity from navigation, battery boundaries, immediate media wake requests, readiness gating, bounded retries and truthful power indication. Inject applied-volume status and worker time to verify ringing only after nonzero mixer convergence, atomic power telemetry, ringer termination escalation and unconditional shutdown power restoration.
 # Verify successful transitions and shutdown are quiet while helper rollback errors
 # remain visible; ordinary power-on emits no helper diagnostics. No real USB is switched.
 # Root cleanup must skip every USB operation while a trusted trial fence exists;
@@ -137,6 +137,45 @@ class UsbPowerTests(unittest.TestCase):
                 self.assertLogs(level='WARNING') as logs:
             with self.assertRaises(subprocess.CalledProcessError): power.command('off')
         self.assertIn('power-off failed; restoring power', logs.output[0])
+
+    def test_tv_timeout_and_navigation_wake(self):
+        from zmala_terminal.common.local_settings import SettingsDraft
+        draft = SettingsDraft(server_active=False)
+        draft.row = draft.fields_order.index('usb_idle_seconds')
+        draft.open({})
+        self.assertEqual(draft.expected, {'usb_idle_seconds': 180})
+        self.assertEqual(draft.options, [60, 120, 180, 300, 600, 1800])
+        for seconds in draft.options:
+            self.assertFalse(should_power_off(seconds - .1, 0, False, 100, 'camera', seconds))
+            self.assertTrue(should_power_off(seconds, 0, False, 100, 'camera', seconds))
+        app = InputControl()
+        app.television = SimpleNamespace(tuner_present=True)
+        app.usb_power = Mock()
+        app.input_activity()
+        app.usb_power.require.assert_called_once()
+
+    def test_tv_wakes_before_recording_and_defers_guide(self):
+        from zmala_terminal.common.television import Television
+        with tempfile.TemporaryDirectory() as folder:
+            tv = Television(Path(folder))
+            tv.state['enabled'] = True
+            tv.channels = [{'name': 'ITV1'}]
+            tv.pending_scan = False
+            tv.usb_power = Mock(state='off')
+            tv.start = Mock()
+            tv.recordings.append(dict(start=130, end=160, state='scheduled'))
+            self.assertFalse(tv.needs_usb(99))
+            self.assertTrue(tv.needs_usb(100))
+            with patch('time.time', return_value=99):
+                tv.tick(None, True)
+            tv.start.assert_not_called()
+            tv.usb_power.require.assert_not_called()
+            with patch('time.time', return_value=100):
+                tv.tick(None, True)
+            tv.usb_power.require.assert_called_once()
+            for task in ('capture', 'play', 'watch', 'scan', 'guide'):
+                tv.task = task
+                self.assertTrue(tv.needs_usb(99))
 
     def test_exact_idle_and_battery_boundaries(self):
         self.assertFalse(should_power_off(59.9, 0, False, 100, 'camera'))
@@ -446,6 +485,21 @@ class HelperSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'USB 2 error'):
                 self.helper.switch('on')
             self.assertEqual(run.call_args_list[1].args[-4:], ('-l', '2', '-a', 'on'))
+
+    def test_busy_recording_mount_cannot_cut_supply(self):
+        h = self.helper
+        with tempfile.TemporaryDirectory() as tmp:
+            camera = Path(tmp)
+            (camera/'authorized').write_text('1')
+            with patch.object(h, 'validate_board'), patch.object(h, 'devices'), \
+                    patch.object(h, 'equipment', return_value=([camera], ('disk', 'partition'))), \
+                    patch.object(h, 'check_unused'), patch.object(h, 'switch') as switch, \
+                    patch.object(h, 'prepare_drive', side_effect=OSError('busy')), \
+                    patch.object(h.Path, 'is_mount', return_value=True):
+                with self.assertRaisesRegex(OSError, 'busy'):
+                    h.power('off')
+                switch.assert_called_once_with('on')
+                self.assertEqual((camera/'authorized').read_text(), '1')
 
     def test_unknown_peripheral_blocks_shared_power_off(self):
         h = self.helper
