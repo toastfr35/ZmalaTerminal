@@ -1787,6 +1787,16 @@ catalog uses “Melody” for the previously misnamed ringtone. The library is l
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
 
+### HD television playback
+
+The Pi 4 player decodes HD H.264 pictures in parallel and deinterlaces interlaced
+HD at frame rate. A bounded queue lets decoding continue while HDMI waits to
+present each frame. The short tuning probe sometimes reports the codec before
+picture dimensions are available, so H.264 with unknown height also uses this
+path. The player logs presented frames per second, late drops, process CPU and
+GPU render time every 15 seconds. On a 1080i25 service, the target is 25 video
+frames per second on the 50 Hz output.
+
 ### USB recording storage
 
 For a development kiosk, mount the dedicated drive by filesystem UUID at

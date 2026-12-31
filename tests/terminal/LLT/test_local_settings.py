@@ -503,6 +503,30 @@ class TelevisionTests(unittest.TestCase):
         # Do not block playback forever if a broadcast loses a stream.
         self.assertIs(next(ordered_packets(iter(video * 26))), video[0])
 
+    def test_short_live_probe_can_report_h264_before_height(self):
+        from types import SimpleNamespace
+        from zmala_terminal.linux.tv_media import hd_h264
+        for name, height, expected in [('h264', 0, True), ('h264', 1080, True),
+                                       ('h264', 576, False), ('mpeg2video', 0, False)]:
+            self.assertEqual(hd_h264(SimpleNamespace(name=name, height=height)), expected)
+
+    def test_hd_decode_ahead_orders_due_frames_and_stops_on_seek(self):
+        import itertools
+        from types import SimpleNamespace
+        from zmala_terminal.linux.tv_media import AUDIO_END, buffered_hd_frames
+
+        class AudioFrame(SimpleNamespace):
+            pass
+
+        audio = [AudioFrame(time=t) for t in (.21, .25)]
+        video = [SimpleNamespace(time=t) for t in (0, .04, .08)]
+        with patch.dict(sys.modules, {"av": SimpleNamespace(AudioFrame=AudioFrame)}):
+            result = list(buffered_hd_frames(iter(audio + video + [AUDIO_END])))
+            self.assertEqual(result, [video[0], audio[0], video[1], audio[1], video[2]])
+            stream = buffered_hd_frames(itertools.repeat(video[0]))
+            self.assertIs(next(stream), video[0])
+            stream.close()
+
     def test_playback_metrics_use_deltas_and_handle_missing_gpu(self):
         from zmala_terminal.linux import tv_media
         stats = tv_media.PlaybackStats()
