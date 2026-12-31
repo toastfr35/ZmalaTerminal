@@ -508,6 +508,17 @@ class TelevisionView:
                 station = (self.page == "channels" and left == cols[0]) or (
                     self.page == "recordings" and not left
                 )
+                if self.page == "channels" and station and value.rstrip().upper().endswith("HD"):
+                    # Reserve a corner even when a wide logo or a fallback name fills the cell.
+                    badge_right = right * w - 7 * s
+                    badge_bottom = y + pitch - 10 * s
+                    self.canvas.create_rectangle(
+                        badge_right - 30 * s, badge_bottom - 17 * s, badge_right, badge_bottom,
+                        fill="#284352", outline="#87b7c9", width=s,
+                    )
+                    self.label((badge_right - 15 * s, badge_bottom - 8.5 * s), "HD", (12, "#effaff"))
+                    width -= 34 * s
+                    x -= 17 * s
                 if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
                     continue
                 if self.page == "channels" and left >= cols[1]:
