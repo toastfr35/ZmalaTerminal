@@ -757,6 +757,30 @@ class TelevisionTests(unittest.TestCase):
                     self.assertEqual(view.tv.wanted, ('play', str(view.tv.file(view.item))))
                     self.assertEqual(view.tv.restart_id, 'sample' if choice else None)
 
+    def test_deleting_recording_requires_separate_confirmation(self):
+        from zmala_terminal.common.ui.television import TelevisionView
+        view = TelevisionView.__new__(TelevisionView)
+        view.tv = Mock()
+        view.item = {'title': 'One'}
+        view.tv.recordings = [view.item]
+        for initial in ('play', 'keep'):
+            for answer in ('back', 'keep', 'delete'):
+                view.tv.remove.reset_mock()
+                view.dialog, view.choice = (initial, 'delete'), 1
+                view.select()
+                view.tv.remove.assert_not_called()
+                self.assertEqual((view.dialog, view.choice), (('keep', 'confirm_delete'), 0))
+                if answer == 'back':
+                    view.back()
+                else:
+                    view.choice = int(answer == 'delete')
+                    view.select()
+                if answer == 'delete':
+                    view.tv.remove.assert_called_once_with(view.item, False)
+                else:
+                    view.tv.remove.assert_not_called()
+                self.assertFalse(view.dialog)
+
     def test_recording_padding_shares_gaps(self):
         from zmala_terminal.common.television import Television
         with tempfile.TemporaryDirectory() as directory:
