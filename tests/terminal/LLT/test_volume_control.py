@@ -17,6 +17,30 @@ from zmala_terminal.linux import c20_volume
 
 
 class VolumeTests(unittest.TestCase):
+    def test_gpu_volume_keeps_the_overlay_on_the_video_surface(self):
+        import tempfile
+        from zmala_terminal.linux.tv_media import PlaybackVolume
+
+        with tempfile.TemporaryFile(buffering=0) as shared:
+            shared.write(bytes([128 + 65]))
+            display = Mock()
+            player = PlaybackVolume(Mock(), shared.fileno(), display)
+            try:
+                player.refresh()
+                width, height, pixels, paused = display.gpu.tv_volume.call_args.args
+                self.assertEqual(len(pixels), width * height * 4)
+                self.assertFalse(paused)
+                self.assertIsNone(player.canvas)
+                player.refresh()
+                display.gpu.tv_volume.assert_called_once()
+                shared.seek(0)
+                shared.write(bytes([65]))
+                player.refresh(paused=True)
+                display.gpu.tv_volume.assert_called_with(0, 0, None, True)
+                display.gpu.tv_present.assert_called_once()
+            finally:
+                player.close()
+
     def test_tv_volume_is_independent_and_call_preempts_overlay(self):
         import tempfile
         from zmala_terminal.common.input_control import InputControl, State

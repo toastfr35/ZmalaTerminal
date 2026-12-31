@@ -8,7 +8,9 @@
 static EGLDisplay display;
 static EGLSurface surface;
 static EGLContext context;
-static EGLint output_height;
+static EGLint output_height, output_width;
+static GLuint volume_fbo, volume_texture;
+static int volume_width, volume_height, volume_paused;
 static GLuint program, textures[3];
 static int widths[3], heights[3];
 
@@ -86,6 +88,7 @@ int tv_open(uintptr_t window) {
     if (!eglQuerySurface(display, surface, EGL_HEIGHT, &output_height)) return 0;
     const char *renderer = (const char *)glGetString(GL_RENDERER);
     if (!renderer || strstr(renderer,"llvmpipe") || strstr(renderer,"softpipe")) return 0;
+    if (!eglQuerySurface(display, surface, EGL_WIDTH, &output_width)) return 0;
     program = glCreateProgram();
     if (!attach(GL_VERTEX_SHADER, vertex) || !attach(GL_FRAGMENT_SHADER, fragment)) return 0;
     glLinkProgram(program);
@@ -110,6 +113,39 @@ int tv_open(uintptr_t window) {
     return glGetError() == GL_NO_ERROR;
 }
 
+/* Keep the volume panel in the same HDMI presentation as the video. */
+void tv_volume(int width, int height, const uint8_t *rgba, int paused) {
+    volume_width = width;
+    volume_height = height;
+    volume_paused = paused;
+    if (!width) return;
+    if (!volume_texture) {
+        glGenTextures(1, &volume_texture);
+        glGenFramebuffers(1, &volume_fbo);
+    }
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, volume_texture);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, volume_fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, volume_texture, 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+}
+
+int tv_present(void) {
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (volume_width) {
+        int w = output_width / 2, h = w * volume_height / volume_width;
+        int left = (output_width - w) / 2;
+        int bottom = output_height * (volume_paused ? 47 : 32) / 100 - h / 2;
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, volume_fbo);
+        glBlitFramebuffer(0, volume_height, volume_width, 0, left, bottom, left+w, bottom+h,
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    }
+    return glGetError() == GL_NO_ERROR && eglSwapBuffers(display, surface);
+}
+
 int tv_frame(int width, int height, int hd, const uint8_t *y, int ys,
              const uint8_t *u, int us, const uint8_t *v, int vs) {
     const uint8_t *planes[] = {y,u,v};
@@ -129,6 +165,5 @@ int tv_frame(int width, int height, int hd, const uint8_t *y, int ys,
             glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RED,GL_UNSIGNED_BYTE,planes[i]);
         }
     }
-    glDrawArrays(GL_TRIANGLES,0,3);
-    return glGetError() == GL_NO_ERROR && eglSwapBuffers(display,surface);
+    return tv_present();
 }
