@@ -378,6 +378,7 @@ class TelevisionView:
         if self.page == "live" and not tv.wanted:
             self.go("home")
         if not tv.enabled or not available or self.page == "family":
+            self.clear_title_scroll()
             self.canvas.place_forget()
             self.signature = None
             if app.settings_open and app.settings_draft.key in ("view_tv", "scan_tv"):
@@ -416,6 +417,8 @@ class TelevisionView:
         self.scale = scale
         self.canvas.place(x=0, y=0, relwidth=1, relheight=1)
         tk.Misc.lift(self.canvas)
+        if self.page != "guide" or self.dialog:
+            self.clear_title_scroll()
         self.canvas.delete("all")
         self.images.clear()
         if self.page == "live":
@@ -447,9 +450,48 @@ class TelevisionView:
             else:
                 self.label((self.w / 2, self.h * 0.94), self.text(self.tv.error), (22, "#ff9999"))
 
+    def clear_title_scroll(self):
+        viewport = getattr(self, "title_viewport", None)
+        if viewport is not None:
+            if self.title_timer is not None:
+                viewport.after_cancel(self.title_timer)
+            viewport.destroy()
+            self.title_viewport = None
+
+    def selected_guide_title(self, begin, title, left, right, y, height, fill):
+        size = max(1, int(25 * self.scale))
+        font = ("DejaVu Sans", -size, "bold")
+        text = " ".join(title.splitlines())
+        item = self.canvas.create_text((left + right) / 2, y, text=text, fill=FG, font=font)
+        x1, _, x2, _ = self.canvas.bbox(item)
+        width = max(1, int(right - left))
+        overflow = x2 - x1 - width
+        if overflow <= 0:
+            self.clear_title_scroll()
+            return
+        self.canvas.delete(item)
+        key = (self.channel, begin, text, width, size)
+        if getattr(self, "title_viewport", None) is None or self.title_scroll_key != key:
+            self.clear_title_scroll()
+            viewport = self.title_viewport = tk.Canvas(self.canvas, highlightthickness=0, borderwidth=0)
+            self.title_scroll_key = key
+            line = viewport.create_text(1, height / 2, anchor="w", text=text, fill=FG, font=font)
+            started = time.monotonic() + 1
+
+            def scroll():
+                elapsed = max(0, time.monotonic() - started)
+                offset = min(overflow, elapsed * 54 * self.scale)
+                viewport.coords(line, 1 - offset, height / 2)
+                self.title_timer = viewport.after(32, scroll) if offset < overflow else None
+
+            self.title_timer = viewport.after(1000, scroll)
+        self.title_viewport.configure(bg=fill)
+        self.canvas.create_window(left, y, anchor="w", window=self.title_viewport, width=width, height=height)
+
     def table(self):
         rows = self.rows()
         if not rows:
+            self.clear_title_scroll()
             message = self.tv.status() if self.page == "channels" else "empty"
             self.label((self.w / 2, self.h / 2), self.text(message), (30, FG))
             return
@@ -522,7 +564,12 @@ class TelevisionView:
                     x -= 17 * s
                 if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
                     continue
-                if self.page == "channels" and left >= cols[1]:
+                if self.page == "guide" and left == cols[2] and index == self.index and not self.dialog:
+                    marked = any(r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings)
+                    right_edge = w - (100 if marked else 32) * s
+                    self.selected_guide_title(begin, value, left * w + 12 * s, right_edge,
+                                              y + pitch / 2, pitch - 16 * s, fill)
+                elif self.page == "channels" and left >= cols[1]:
                     edge = min(right * w, w - 20 * s)
                     self.fit(
                         (left * w + edge) / 2, y + pitch / 2, value, edge - left * w - 24 * s, truncate=True
