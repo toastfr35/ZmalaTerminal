@@ -1,6 +1,7 @@
 """Package shared source/assets and Linux scripts, excluding credentials and DLLs."""
 import argparse
 import io
+import gzip
 import hashlib
 import json
 import subprocess
@@ -19,7 +20,12 @@ def package(destination=None):
     destination = Path(destination or ROOT/'build_tools/dist'/f'ZmalaTerminal-{version}-linux-arm64.tar.gz')
     destination.parent.mkdir(parents=True, exist_ok=True)
     checksums = []
-    with tarfile.open(destination, 'w:gz') as archive:
+    # Image locks must survive a rebuild from the same source commit.
+    with (
+        destination.open('wb') as raw,
+        gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as stream,
+        tarfile.open(fileobj=stream, mode='w') as archive,
+    ):
         tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', 'zmala_terminal/common',
                                            'zmala_terminal/linux', 'build_tools/linux'], cwd=ROOT)
         for name in sorted(filter(None, tracked.decode().split('\0'))):
@@ -35,6 +41,7 @@ def package(destination=None):
                 continue
             info = archive.gettarinfo(str(path), arcname=path.relative_to(ROOT).as_posix())
             info.mode = 0o755 if path.suffix == '.sh' else 0o644
+            info.mtime = 0
             info.uid = info.gid = 0
             info.uname = info.gname = 'root'
             # Windows CI checks text out as CRLF. Linux consumers such as

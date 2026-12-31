@@ -12,8 +12,8 @@ import sys
 import time
 
 from zmala_terminal.common.json_storage import write_json
+from zmala_terminal.common.television import RESERVE
 
-RESERVE = 512 * 1024 * 1024
 PLAYBACK_TITLE = "Zmala TV playback"
 FULL_HD = ("1920x1080", "50.00")
 

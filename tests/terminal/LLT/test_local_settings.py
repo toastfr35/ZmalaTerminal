@@ -213,6 +213,16 @@ class LocalSettingsTests(unittest.TestCase):
 
 
 class TelevisionTests(unittest.TestCase):
+    def test_recording_requires_readable_nonempty_capture(self):
+        from zmala_terminal.common.television import recording_state
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "recording.ts"
+            self.assertEqual(recording_state(path), "failed")
+            path.touch()
+            self.assertEqual(recording_state(path), "failed")
+            path.write_bytes(b"capture")
+            self.assertEqual(recording_state(path), "recorded")
+
     def test_channel_selection_returns_after_home_guide_and_live_changes(self):
         from zmala_terminal.common.ui.television import TelevisionView, State
         view = TelevisionView.__new__(TelevisionView)

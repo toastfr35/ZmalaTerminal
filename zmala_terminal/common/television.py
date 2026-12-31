@@ -26,6 +26,13 @@ def read(path, default):
         return default
 
 
+def recording_state(path):
+    try:
+        return "recorded" if path.stat().st_size else "failed"
+    except OSError:
+        return "failed"
+
+
 def detected():
     return Path("/dev/dvb/adapter0/frontend0").exists() and any(
         file.read_text().strip() == "2040" for file in Path("/sys/bus/usb/devices").glob("*/idVendor")
@@ -450,37 +457,20 @@ class Television:
             for sid, start, end, title in read(path, []):
                 self.guide.setdefault(sid, {})[start] = (start, end, title)
 
-    def tick(self, config, available):
-        now = time.time()
-        self.sync(config)
-        self.refresh()
-        done = self.process and self.process.poll() is not None
-        if self.task == "scan" and done:
-            found = read(self.root / "scan.json", [])
-            if found and self.process.returncode == 0:
-                self.channels = found
-                write_json(self.root / "channels.json", found)
-                self.state["result_scan"] = f"{len(found)} channels"
-                self.next_guide = 0
-            else:
-                self.state["result_scan"] = "No channels found"
-            self.pending_scan = self.state["scan"] = False
-            self.stop()
-            self.save()
-        if self.task == "capture":
-            item = self.active
-            if not done and now < item["end"]:
-                self.follow_capture(available)
-                return
-            self.stop()
-            path = self.file(item)
-            if item.get("usb") and not USB_MOUNT.is_mount():
-                self.fail_storage(item, "USB unavailable")
-                return
-            item["state"] = "recorded" if path.exists() and path.stat().st_size > 0 else "failed"
-            if done:
-                self.error = "Recording interrupted"
-            self.save()
+    def finish_scan(self):
+        found = read(self.root / "scan.json", [])
+        if found and self.process.returncode == 0:
+            self.channels = found
+            write_json(self.root / "channels.json", found)
+            self.state["result_scan"] = f"{len(found)} channels"
+            self.next_guide = 0
+        else:
+            self.state["result_scan"] = "No channels found"
+        self.pending_scan = self.state["scan"] = False
+        self.stop()
+        self.save()
+
+    def process_due_recording(self, now):
         for item in self.recordings:
             if item["state"] not in ("scheduled", "recording") or item["start"] > now:
                 continue
@@ -490,9 +480,9 @@ class Television:
             problem = self.storage_error(item)
             if problem and now < item["end"] and item["state"] == "scheduled":
                 self.fail_storage(item, problem)
-                return
+                return True
             if now >= item["end"] or path.exists() or problem:
-                item["state"] = "recorded" if path.exists() and path.stat().st_size else "failed"
+                item["state"] = recording_state(path)
             else:
                 try:
                     station = self.station(item["channel"])
@@ -506,6 +496,31 @@ class Television:
                         self.wanted = None
                     item["state"] = "recording"
             self.save()
+            return True
+        return False
+
+    def tick(self, config, available):
+        now = time.time()
+        self.sync(config)
+        self.refresh()
+        done = self.process and self.process.poll() is not None
+        if self.task == "scan" and done:
+            self.finish_scan()
+        if self.task == "capture":
+            item = self.active
+            if not done and now < item["end"]:
+                self.follow_capture(available)
+                return
+            self.stop()
+            path = self.file(item)
+            if item.get("usb") and not USB_MOUNT.is_mount():
+                self.fail_storage(item, "USB unavailable")
+                return
+            item["state"] = recording_state(path)
+            if done:
+                self.error = "Recording interrupted"
+            self.save()
+        if self.process_due_recording(now):
             return
         target = self.wanted if available and self.enabled else None
         if self.task in ("watch", "play"):
