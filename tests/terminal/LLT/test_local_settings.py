@@ -503,6 +503,16 @@ class TelevisionTests(unittest.TestCase):
         # Do not block playback forever if a broadcast loses a stream.
         self.assertIs(next(ordered_packets(iter(video * 26))), video[0])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux DVB reader")
+    def test_broadcast_title_continuations(self):
+        from zmala_terminal.linux.broadcast import programme_title
+        def descriptor(name, summary):
+            return b"eng" + bytes([len(name)]) + name + bytes([len(summary)]) + summary
+        self.assertEqual(programme_title(descriptor(b"Planet Earth III: Wonders of...", b"...Nature. Explore.")),
+                         "Planet Earth III: Wonders of Nature")
+        self.assertEqual(programme_title(descriptor(b"Short...", b"No explicit continuation.")), "Short...")
+        self.assertEqual(programme_title(descriptor(b"Complete title", b"...Other text.")), "Complete title")
+
     def test_hd_guide_fills_gaps_without_replacing_native_or_regional_listings(self):
         from zmala_terminal.common.television import guide_with_simulcasts
         channels = [dict(id=1, number=1, name="BBC ONE NE&C"),

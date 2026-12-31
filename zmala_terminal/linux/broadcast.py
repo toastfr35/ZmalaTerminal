@@ -117,6 +117,29 @@ def bcd(data):
     return sum((byte // 16 * 10 + byte % 16) * factor for byte, factor in zip(data, (3600, 60, 1)))
 
 
+def programme_title(descriptor):
+    if len(descriptor) < 5:
+        return ""
+    length = descriptor[3]
+    title = descriptor[4 : 4 + length]
+    if not title or title[0] == 31:
+        return ""
+    name = title.decode("latin1").strip()
+    rest = descriptor[4 + length :]
+    if name.endswith("...") and rest:
+        summary = rest[1 : 1 + rest[0]].decode("latin1").strip()
+        if summary.startswith("..."):
+            # Freeview sometimes continues the title before the first sentence of the synopsis.
+            continuation = summary[3:].lstrip()
+            for pos, char in enumerate(continuation):
+                if char in ".:!?" and (pos + 1 == len(continuation) or continuation[pos + 1].isspace()):
+                    tail = continuation[:pos + (char in "!?")].strip()
+                    if tail:
+                        name = name[:-3].rstrip() + " " + tail
+                    break
+    return name
+
+
 def events(section):
     if not 78 <= section[0] <= 111:
         return
@@ -127,11 +150,8 @@ def events(section):
         end = start + bcd(data[7:10])
         size = number(data[10:12]) & 4095
         for tag, value in descriptors(data[12 : 12 + size]):
-            if tag == 77 and len(value) > 4:
-                title = value[4 : 4 + value[3]]
-                if title and title[0] != 31:
-                    name = title.decode("latin1").strip()
-                    yield sid, start, end, name
+            if tag == 77 and (title := programme_title(value)):
+                yield sid, start, end, title
         data = data[12 + size :]
 
 
