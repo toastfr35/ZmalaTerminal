@@ -115,6 +115,7 @@ class VideoDisplay:
         self.root = root
         self.gpu = None
         self.screen = None
+        self.onscreen = False
         try:
             lib = ctypes.CDLL(str(Path(__file__).parent / "media/video/libzmala_tv.so"))
         except OSError:
@@ -124,6 +125,9 @@ class VideoDisplay:
         if hasattr(lib, "tv_volume"):
             lib.tv_volume.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
             lib.tv_volume.restype = None
+        if hasattr(lib, "tv_progress"):
+            lib.tv_progress.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p]
+            lib.tv_progress.restype = None
         lib.tv_close.restype = None
         if lib.tv_open(root.winfo_id()):
             self.gpu = lib
@@ -524,7 +528,8 @@ def play_segment(media, display, volume, controls, origin, target, started):
                 if frame.time is not None:
                     controls.position = max(0, frame.time - origin)
                 controls.draw()
-            if stats.previous is None:
+            if not display.onscreen:
+                display.onscreen = True
                 root.geometry("+0+0")
                 root.update_idletasks()
             display.show(frame)
@@ -587,7 +592,7 @@ def decode(source, volume_fd=None, resume=None):
                 from zmala_terminal.linux.recording_controls import RecordingControls
 
                 controls = RecordingControls(
-                    root, (media.duration or 0) / av.time_base, resume, sys.stdin.fileno()
+                    root, (media.duration or 0) / av.time_base, resume, sys.stdin.fileno(), display
                 )
                 saved = volume.start_position()
                 if saved and (not controls.duration or saved < controls.duration):

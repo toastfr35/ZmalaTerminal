@@ -9,8 +9,12 @@ static EGLDisplay display;
 static EGLSurface surface;
 static EGLContext context;
 static EGLint output_height, output_width;
-static GLuint volume_fbo, volume_texture;
-static int volume_width, volume_height, volume_paused;
+struct panel {
+    GLuint fbo, texture;
+    int width, height;
+};
+static struct panel volume, progress;
+static int volume_paused;
 static GLuint program, textures[3];
 static int widths[3], heights[3];
 
@@ -113,36 +117,47 @@ int tv_open(uintptr_t window) {
     return glGetError() == GL_NO_ERROR;
 }
 
-/* Keep the volume panel in the same HDMI presentation as the video. */
-void tv_volume(int width, int height, const uint8_t *rgba, int paused) {
-    volume_width = width;
-    volume_height = height;
-    volume_paused = paused;
+static void upload_panel(struct panel *panel, int width, int height, const uint8_t *rgba) {
+    panel->width = width;
+    panel->height = height;
     if (!width) return;
-    if (!volume_texture) {
-        glGenTextures(1, &volume_texture);
-        glGenFramebuffers(1, &volume_fbo);
+    if (!panel->texture) {
+        glGenTextures(1, &panel->texture);
+        glGenFramebuffers(1, &panel->fbo);
     }
     glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, volume_texture);
+    glBindTexture(GL_TEXTURE_2D, panel->texture);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, volume_fbo);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, volume_texture, 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, panel->fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, panel->texture, 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+}
+
+void tv_volume(int width, int height, const uint8_t *rgba, int paused) {
+    volume_paused = paused;
+    upload_panel(&volume, width, height, rgba);
+}
+
+void tv_progress(int width, int height, const uint8_t *rgba) {
+    upload_panel(&progress, width, height, rgba);
+}
+
+static void draw_panel(const struct panel *panel, int width, int bottom, int centered) {
+    if (!panel->width) return;
+    int height = width * panel->height / panel->width;
+    int left = (output_width - width) / 2;
+    if (centered) bottom -= height / 2;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, panel->fbo);
+    glBlitFramebuffer(0, panel->height, panel->width, 0, left, bottom, left+width, bottom+height,
+                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 }
 
 int tv_present(void) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
-    if (volume_width) {
-        int w = output_width / 2, h = w * volume_height / volume_width;
-        int left = (output_width - w) / 2;
-        int bottom = output_height * (volume_paused ? 47 : 32) / 100 - h / 2;
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, volume_fbo);
-        glBlitFramebuffer(0, volume_height, volume_width, 0, left, bottom, left+w, bottom+h,
-                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    }
+    draw_panel(&progress, output_width * 76 / 100, output_height * 6 / 100, 0);
+    draw_panel(&volume, output_width / 2, output_height * (volume_paused ? 47 : 32) / 100, 1);
     return glGetError() == GL_NO_ERROR && eglSwapBuffers(display, surface);
 }
 
