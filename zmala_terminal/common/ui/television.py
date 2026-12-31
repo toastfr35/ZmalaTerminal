@@ -15,7 +15,7 @@ from zmala_terminal.common.theme import ACCENT, FG, MUTED
 
 NIGHT = "#0c1120"
 SELECTION_WEIGHT = 1.25
-CHANNEL_FOCUS = "#ffe44d"
+ROW_FOCUS = "#ffe44d"
 MENU = ("channels", "recordings", "family", "power")
 TEXT = {
     "channels": ("TV channels", "Chaînes TV"),
@@ -468,6 +468,7 @@ class TelevisionView:
             self.label(((left + right) * w / 2, 94 * s), self.text(title), (21, MUTED))
         if self.page == "guide":
             self.day_cells(rows[start : start + 8], pitch)
+        row_left = cols[0] * w if self.page == "guide" else 12 * s
         for index, row in enumerate(rows[start : start + 8], start):
             y = 119 * s + (index - start) * pitch
             fill = ("#202226", "#2c2e32")[index % 2]
@@ -498,13 +499,12 @@ class TelevisionView:
                     row["title"],
                 ]
             self.canvas.create_rectangle(
-                0.22 * w if self.page == "guide" else 12 * s,
+                row_left,
                 y,
                 w - 20 * s,
                 y + pitch - 4 * s,
                 fill=fill,
-                outline=ACCENT if self.page != "channels" and index == self.index else "",
-                width=3 * s * SELECTION_WEIGHT,
+                outline="",
             )
             for left, right, value in zip((0, *cols), cols, values):
                 if left:
@@ -533,12 +533,9 @@ class TelevisionView:
                 r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
             ):
                 self.picture((w - 64 * s, y + pitch / 2), self.tape, (59 * s, 34 * s))
-        if self.page == "channels":
-            # Paint the focus frame last so the column dividers cannot cut through it.
-            y = 119 * s + (self.index - start) * pitch
-            self.canvas.create_rectangle(
-                12 * s, y, w - 20 * s, y + pitch - 4 * s, outline=CHANNEL_FOCUS, width=8 * s
-            )
+        # Paint the frame above the dividers, keeping the guide's shared day cell outside it.
+        y = 119 * s + (self.index - start) * pitch
+        self.canvas.create_rectangle(row_left, y, w - 20 * s, y + pitch - 4 * s, outline=ROW_FOCUS, width=8 * s)
         if len(rows) > 8:
             self.canvas.create_line(
                 w - 9 * s,
