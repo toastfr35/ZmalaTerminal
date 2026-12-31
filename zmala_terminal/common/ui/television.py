@@ -89,6 +89,10 @@ def stamp(seconds):
     return datetime.fromtimestamp(seconds).strftime("%H:%M")
 
 
+def is_hd_service(name):
+    return name.rstrip().upper().endswith("HD")
+
+
 # @llr LLR-TERM-CONFIG-019
 class TelevisionView:
     def __init__(self, app):
@@ -508,15 +512,11 @@ class TelevisionView:
                 station = (self.page == "channels" and left == cols[0]) or (
                     self.page == "recordings" and not left
                 )
-                if self.page == "channels" and station and value.rstrip().upper().endswith("HD"):
+                if self.page == "channels" and station and is_hd_service(value):
                     # Reserve a corner even when a wide logo or a fallback name fills the cell.
                     badge_right = right * w - 7 * s
                     badge_bottom = y + pitch - 10 * s
-                    self.canvas.create_rectangle(
-                        badge_right - 30 * s, badge_bottom - 17 * s, badge_right, badge_bottom,
-                        fill="#284352", outline="#87b7c9", width=s,
-                    )
-                    self.label((badge_right - 15 * s, badge_bottom - 8.5 * s), "HD", (12, "#effaff"))
+                    self.hd_badge(badge_right, badge_bottom)
                     width -= 34 * s
                     x -= 17 * s
                 if station and self.logo(value, x, y + pitch / 2, width, pitch - 16 * s):
@@ -567,7 +567,7 @@ class TelevisionView:
             self.canvas.itemconfigure(item, font=("DejaVu Sans", -int(size * self.scale), "bold"))
             a, _, b, _ = self.canvas.bbox(item)
             if b - a <= width:
-                return
+                return item
         # Measure the actual prefix including the ellipsis. Broadcast titles
         # often mix wide letters and narrow punctuation.
         low, high = 0, len(text) - 1
@@ -583,6 +583,7 @@ class TelevisionView:
             else:
                 high = middle - 1
         self.canvas.itemconfigure(item, text=best)
+        return item
 
     def popup(self):
         x, y = self.w / 2, self.h / 2
@@ -651,14 +652,26 @@ class TelevisionView:
             heading = self.heading.removeprefix(name + "   ·   ") if shown else self.heading
             self.fit(x, y - (0.10 if shown else 0.15) * self.h, heading, 0.72 * self.w)
 
+    def hd_badge(self, right, bottom):
+        s = self.scale
+        self.canvas.create_rectangle(
+            right - 30 * s, bottom - 17 * s, right, bottom,
+            fill="#284352", outline="#87b7c9", width=s,
+        )
+        self.label((right - 15 * s, bottom - 8.5 * s), "HD", (12, "#effaff"))
+
     def draw_tuning(self, station):
         now = time.time()
         listings = self.tv.guide.get(station["id"], {}).values()
         current = max((show for show in listings if show[0] <= now < show[1]), default=None)
         name = station["name"]
         x, y = self.w / 2, self.h * (0.43 if current else 0.5)
-        if not self.logo(name, x, y, self.w * 0.32, self.h * 0.23):
-            self.fit(x, y, name, self.w * 0.75)
+        artwork = self.logo(name, x, y, self.w * 0.32, self.h * 0.23)
+        if not artwork:
+            artwork = self.fit(x, y, name, self.w * 0.75)
+        if artwork and is_hd_service(name):
+            _, _, right, bottom = self.canvas.bbox(artwork)
+            self.hd_badge(right, bottom + 19 * self.scale)
         if current:
             self.fit(x, self.h * 0.63, current[2], self.w * 0.84)
 
@@ -680,8 +693,7 @@ class TelevisionView:
         ratio = min(width / artwork.width, height / artwork.height)
         if ratio <= 0:
             return False
-        self.picture((x, y), artwork, (max(1, artwork.width * ratio), max(1, artwork.height * ratio)))
-        return True
+        return self.picture((x, y), artwork, (max(1, artwork.width * ratio), max(1, artwork.height * ratio)))
 
     def draw_header(self):
         x = 18
@@ -712,7 +724,7 @@ class TelevisionView:
                     self.pictures.pop(next(iter(self.pictures)))
                 self.pictures[key] = photo
         self.images.append(photo)
-        self.canvas.create_image(*point, image=photo)
+        return self.canvas.create_image(*point, image=photo)
 
     def home(self):
         w, h = self.w, self.h
