@@ -15,6 +15,7 @@ from zmala_terminal.common.theme import ACCENT, FG, MUTED
 
 NIGHT = "#0c1120"
 SELECTION_WEIGHT = 1.25
+CHANNEL_FOCUS = "#dfadff"
 MENU = ("channels", "recordings", "family", "power")
 TEXT = {
     "channels": ("TV channels", "Chaînes TV"),
@@ -502,7 +503,7 @@ class TelevisionView:
                 w - 20 * s,
                 y + pitch - 4 * s,
                 fill=fill,
-                outline=ACCENT if index == self.index else "",
+                outline=ACCENT if self.page != "channels" and index == self.index else "",
                 width=3 * s * SELECTION_WEIGHT,
             )
             for left, right, value in zip((0, *cols), cols, values):
@@ -532,6 +533,12 @@ class TelevisionView:
                 r["start"] == begin and r["channel"] == self.channel for r in self.tv.recordings
             ):
                 self.picture((w - 64 * s, y + pitch / 2), self.tape, (59 * s, 34 * s))
+        if self.page == "channels":
+            # Paint the focus frame last so the column dividers cannot cut through it.
+            y = 119 * s + (self.index - start) * pitch
+            self.canvas.create_rectangle(
+                12 * s, y, w - 20 * s, y + pitch - 4 * s, outline=CHANNEL_FOCUS, width=8 * s
+            )
         if len(rows) > 8:
             self.canvas.create_line(
                 w - 9 * s,
