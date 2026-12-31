@@ -258,9 +258,9 @@ def ordered_packets(packets):
                 v.dts is not None and float(a.pts * a.time_base) - AUDIO_LEAD <= float(v.dts * v.time_base)
             )
             yield (audio if audio_first else video).popleft()
-        for queue in (audio, video):
-            if len(queue) > 100:
-                yield queue.popleft()
+        for pending in (audio, video):
+            if len(pending) > 100:
+                yield pending.popleft()
     yield from audio
     yield from video
 
