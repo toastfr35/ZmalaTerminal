@@ -47,13 +47,18 @@ TV_CARD = object()
 
 
 def call_entries(app):
-    """The TV shortcut has no contact ID and never enters the phone directory."""
-    contacts = app.model.contacts
-    view = getattr(app, "television", None)
-    if view and view.tv.enabled and view.page == "family":
-        index = len(contacts) if view.tv_selected or not contacts else app.model.index
-        return [*contacts, TV_CARD], index
-    return contacts, app.model.index
+    """Local entries surround the dialable contacts without changing directory indices."""
+    entries, index = app.model.contacts, app.model.index
+    assistant = getattr(app, 'assistant', None)
+    if assistant:
+        entries = [assistant.card, *entries]
+        index = 0 if assistant.selected or len(entries) == 1 else index + 1
+    view = getattr(app, 'television', None)
+    if view and view.tv.enabled and view.page == 'family':
+        if view.tv_selected or not entries:
+            index = len(entries)
+        entries = [*entries, TV_CARD]
+    return entries, index
 
 
 def carousel_contacts(contacts, index, slots=3):

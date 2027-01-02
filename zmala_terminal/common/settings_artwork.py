@@ -11,6 +11,11 @@ LANGUAGE_FLAGS = {
 
 # @llr LLR-TERM-CONFIG-019
 def artwork_path(key, language='en'):
+    if key == 'astrid_captions':
+        return ASSETS / 'information.png'
+    if key == 'astrid_enabled':
+        portrait = Path(__file__).resolve().parents[1] / 'data/kei-frames/0-0.png'
+        return portrait if portrait.is_file() else ASSETS / 'action_sound_volume.png'
     if key == 'usb_idle_seconds':
         key = 'usb_power'
     if key == 'language':

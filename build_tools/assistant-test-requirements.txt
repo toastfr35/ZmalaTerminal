@@ -1,0 +1,4 @@
+# Offline Linux tests use the same Live WebSocket API as the Pi.
+numpy==2.2.6
+scipy==1.15.3
+websockets==15.0.1

@@ -22,7 +22,8 @@ from requirements_trace import audit_traces
 from test_trace import audit_tests, write_test_report
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ROOTS = ('zmala_terminal/common', 'zmala_terminal/linux', 'build_tools/linux')
+SOURCE_ROOTS = ('zmala_terminal/common', 'zmala_terminal/linux',
+                'zmala_terminal/astrid', 'build_tools/linux')
 # Runtime helpers outside the component trees still belong in trace and coverage.
 SOURCE_FILES = ()
 SOURCE_SUFFIXES = {'.py', '.js', '.ts', '.c', '.h', '.css', '.html', '.json', '.sh',

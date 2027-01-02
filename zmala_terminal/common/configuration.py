@@ -55,6 +55,8 @@ class Configuration:
             self.ringtones.close()
             if erase:
                 self.cache.unlink(missing_ok=True)
+                self.cache.with_name("astrid-memory.json").unlink(missing_ok=True)
+                self.cache.with_name("astrid-usage.json").unlink(missing_ok=True)
 
     def persist(self, config):
         with self.lock:
@@ -104,7 +106,8 @@ class Configuration:
             raise RuntimeError('Enrollment was reset')
         previous = self.current or self.cached()
         route = '/api/config'
-        if previous and 'account_photo' in previous and 'usb_power' in previous:
+        if (previous and 'account_photo' in previous and 'usb_power' in previous
+                and (self.current or 'radio_stations' in previous)):
             route += '?delta=1&version=' + str(previous['configuration_version'])
         reply = json.loads(self.request(route))
         if isinstance(reply, dict) and 'live' in reply:
@@ -117,6 +120,11 @@ class Configuration:
                 update = availability.get(contact['id'], {})
                 contact['online'] = update.get('online', False)
                 contact['presence'] = update.get('presence', 'available' if contact['online'] else 'offline')
+            for field in ('astrid_configured', 'astrid_enabled', 'astrid_captions'):
+                if field in live:
+                    config[field] = live[field]
+                else:
+                    config.pop(field, None)
             config['callbacks'] = live['callbacks']
             config['developer_access'] = live.get('developer_access')
         else:

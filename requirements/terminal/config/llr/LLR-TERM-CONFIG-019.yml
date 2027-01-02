@@ -9,6 +9,12 @@ links:
 normative: true
 ref: ''
 references:
+- path: zmala_terminal/common/radio.py
+  type: file
+- path: zmala_terminal/common/radio_titles.py
+  type: file
+- path: zmala_terminal/common/ui/radio.py
+  type: file
 - path: zmala_terminal/common/television.py
   type: file
 - path: zmala_terminal/common/ui/television.py
@@ -46,6 +52,15 @@ references:
 reviewed: null
 scope: Core
 text: |
+  When TV is enabled and favourites exist, place Radio between TV channels
+  and recordings. List up to twelve server-selected French stations in order.
+  Restrict streams and redirects to public HTTPS destinations. Decode direct
+  MP3 and AAC to stereo HDMI. Show the current title if supplied. Arrows shall
+  change stations, the middle control shall adjust volume and green or red
+  shall stop playback. Blank the whole screen after thirty seconds of
+  uninterrupted playback without input. Consume the entire first wake press.
+  Pause radio for calls. Resume only if the station remains selected.
+  Removing the playing station shall stop it. An empty list shall hide Radio.
   A combined terminal with a detected Hauppauge tuner shall enable TV during
   first setup. Support a local and remote viewing switch and channel scan,
   administrator channel selection, timed recording and remote cancellation
@@ -142,6 +157,8 @@ text: |
   the main carousel. Accept shall save through the authenticated settings
   endpoint. Cancel shall discard the draft.
 verification: |
+  Exercise empty, reordered and full favourites. Check stream failure and
+  redirection, wake-only presses, volume, calls and station removal.
   Exercise local and server controls, library persistence, conflicts, interrupted
   calls and recovery, same-channel viewing and different-channel conflicts.
   Test both directions across hidden channels and list boundaries, logo and

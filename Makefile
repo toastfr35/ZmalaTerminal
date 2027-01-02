@@ -12,6 +12,11 @@ requirements-check:
 test-llt:
 	$(PYTHON) -m unittest discover -s tests/terminal/LLT -t .
 
+.PHONY: test-assistant
+test-assistant:
+	$(PYTHON) -m unittest discover -s tests -t . -p "test_astrid*.py"
+	$(PYTHON) -m unittest tests.test_kei_live tests.test_radio
+
 test-hlt:
 	$(PYTHON) -m unittest discover -s tests/terminal/HLT -t .
 

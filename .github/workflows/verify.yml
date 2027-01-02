@@ -77,6 +77,10 @@ jobs:
           path: .peer/ZmalaServer
           persist-credentials: false
       - run: npm --prefix .peer/ZmalaServer/zmala_server ci --ignore-scripts
+      - name: Exercise Astrid and radio without device credentials
+        run: |
+          python -m pip install -r build_tools/assistant-test-requirements.txt
+          xvfb-run -a make test-assistant
       - run: xvfb-run -a make lint test-llt test-hlt test-hlt-display test-adhoc package leaflets
         env:
           ZMALA_TEST_SERVER_ROOT: .peer/ZmalaServer

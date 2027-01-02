@@ -80,6 +80,10 @@ class SettingsView(SystemSettingsView):
         if key == 'usb_idle_seconds':
             return {'en': 'USB idle timeout', 'fr': "Veille USB apr\u00e8s"}.get(
                 self.language, self.settings_text('usb_power')+' (min)')
+        if key == 'astrid_captions':
+            return 'Astrid · Afficher le texte' if self.language == 'fr' else 'Astrid · Show conversation text'
+        if key == 'astrid_enabled':
+            return 'Astrid · Assistante IA' if self.language == 'fr' else 'Astrid · AI assistant'
         if key in ('view_tv','scan_tv'):
             return self.television.text(key)
         if key == 'server_configuration':
@@ -112,7 +116,9 @@ class SettingsView(SystemSettingsView):
             return LANGUAGES[value]['native']
         if key in ('auto_answer', 'tv_idle_seconds', 'usb_idle_seconds'):
             return self.settings_text('never') if not value else f'{value//60} min' if value % 60 == 0 else f'{value} s'
-        if key == 'auto_framing':
+        if key == 'astrid_enabled' and not self.model.config.get('astrid_configured'):
+            return 'Clé à ajouter sur le serveur' if self.language == 'fr' else 'Add key on server'
+        if key in ('auto_framing', 'astrid_enabled', 'astrid_captions'):
             return self.text('yes' if value else 'no')
         # @llr LLR-TERM-AUDIO-009
         if key == 'ringtone':
@@ -214,6 +220,7 @@ class SettingsView(SystemSettingsView):
         update_signature = (draft.updates.state, draft.updates.version) if draft.updates else None
         signature = (width, height, self.language, self.settings_open, int(self.settings_hold.progress*100),
                      device_id, draft.row, draft.editing, draft.index,
+                     config.get('astrid_configured'), config.get('astrid_enabled'), config.get('astrid_captions'),
                      (self.television.tv.enabled,self.television.tv.status()) if getattr(self,'television',None) else None,
                      draft.server_page.revision if draft.server_page else None,
                      draft.busy, draft.error, draft.confirm_exit, update_signature, system_signature,

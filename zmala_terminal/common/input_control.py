@@ -6,6 +6,11 @@ from zmala_terminal.common.platform_services import create_remote as PresenterIn
 from zmala_terminal.common.volume_control import VolumeControl
 
 
+def wake_radio(app):
+    view = getattr(app, 'television', None)
+    return getattr(view, 'page', None) == 'listen' and view.wake_radio()
+
+
 class InputControl:
     # @llr LLR-TERM-POWER-014, LLR-TERM-MAINT-028
     def input_activity(self):
@@ -16,7 +21,8 @@ class InputControl:
                 return
             client.activity()
         view = getattr(self, 'television', None)
-        if view and view.tuner_present and getattr(self, 'usb_power', None):
+        if (view and view.tuner_present and getattr(self, 'usb_power', None)
+                and getattr(view, 'page', None) not in ('listen', 'radio')):
             self.usb_power.require()
         self.last_button = time.monotonic()
 
@@ -50,6 +56,8 @@ class InputControl:
 
     def playback_volume(self):
         view = getattr(self, 'television', None)
+        if view and self.model.state == State.HOME and view.page == 'listen' and not self.settings_open:
+            return view.radio
         if view and self.model.state == State.HOME and view.page == 'live' and view.tv.wanted:
             return view.tv
         return None
@@ -69,6 +77,8 @@ class InputControl:
             return
         self.pointer_serial += 1
         self.keys_down.add('pointer')
+        if wake_radio(self):
+            return
         InputControl.button_feedback(self, 'pointer')
         self.cancel_settings_hold()
         self.last_button = time.monotonic()
@@ -111,6 +121,8 @@ class InputControl:
         player.play(percent, button)
 
     def other_key(self, event):
+        if wake_radio(self):
+            return 'break'
         self.input_activity()
         self.cancel_settings_hold()
         if self.volume_control.active is True:
@@ -122,6 +134,8 @@ class InputControl:
             return 'break'
 
     def toggle_fullscreen(self, event):
+        if wake_radio(self):
+            return 'break'
         self.input_activity()
         if self.model.state in (State.CONFIRMING, State.CONFIRM_CALLBACK, State.REQUESTING_CALLBACK):
             self.press('cancel')
@@ -151,6 +165,8 @@ class InputControl:
         if button in self.keys_down:
             return 'break'
         self.keys_down.add(button)
+        if wake_radio(self):
+            return 'break'
         InputControl.button_feedback(self, button)
         self.last_button = now  # Even a consumed/debounced press resets idle return.
         if self.tv_setup_button(button):
@@ -175,12 +191,17 @@ class InputControl:
         Delayed TV visibility checks use this entry point too, so a queued remote
         press cannot dial behind a volume panel opened while that check was pending.
         """
+        if wake_radio(self):
+            return
         volume = getattr(self, 'volume_control', None)
         if volume and volume.active is True:
             self.cancel_settings_hold()
             volume.button(button)
-        else:
-            self.press(button)
+            return
+        assistant = getattr(self, 'assistant', None)
+        if assistant and assistant.input(button):
+            return
+        self.press(button)
 
     # @llr LLR-TERM-NAV-004
     def _press_action(self, button):
@@ -190,6 +211,7 @@ class InputControl:
             return
         if getattr(self, 'television', None) and self.television.press(button):
             return
+        assistant = getattr(self, 'assistant', None)
         entries, index = call_entries(self)
         moving = self.model.state == State.HOME and button in ('left', 'right') and len(entries) > 1
         if moving:
@@ -199,13 +221,17 @@ class InputControl:
             else:
                 self.carousel_motion = CarouselMotion(list(entries), index % len(entries),
                                                       direction, time.monotonic())
-            if entries[-1] is TV_CARD:
+            if assistant or entries[-1] is TV_CARD:
                 position = (index + direction) % len(entries)
-                self.television.tv_selected = entries[position] is TV_CARD
-                if not self.television.tv_selected:
-                    self.model.index = position
+                target = entries[position]
+                if assistant:
+                    assistant.navigate(target)
+                if entries[-1] is TV_CARD:
+                    self.television.tv_selected = target is TV_CARD
+                if target is not TV_CARD and not (assistant and assistant.selected):
+                    self.model.index = position - 1 if assistant else position
                 self.notice = ''
-                if index == len(entries)-1 or self.television.tv_selected:
+                if assistant or entries[index] is TV_CARD or target is TV_CARD:
                     if getattr(self, 'gpu_cards', None):
                         self.refresh_carousel_prompt = True
                     else:
@@ -215,6 +241,10 @@ class InputControl:
                 return
         elif button in ('green', 'red'):
             self.carousel_motion = None
+            if assistant and self.model.state == State.HOME and entries[index] is assistant.card:
+                if button == 'green':
+                    assistant.enter()
+                return
         confirming = self.model.state in (State.CONFIRMING, State.CONFIRM_CALLBACK)
         target = next((c for c in self.model.contacts if c['id'] == self.model.contact['id']), None) if confirming else self.model.selected
         unavailable = not self.contact_online(target) or confirming and not (self.engine and self.engine.registered)

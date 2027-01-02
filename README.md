@@ -3,6 +3,7 @@
 This repository contains the Zmala Pi terminal.
 
 - [Technical guide](docs/terminal.md)
+- [Calling Astrid](docs/terminal.md#calling-astrid) and [Internet radio](docs/terminal.md#internet-radio)
 - [Development and requirements](docs/general.md)
 - [User leaflets and printing](docs/leaflet/README.md)
 - [Terminal interface contracts](requirements/README.md)

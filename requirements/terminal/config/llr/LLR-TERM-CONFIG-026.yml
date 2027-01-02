@@ -1,0 +1,97 @@
+active: true
+area: Configuration
+derived: false
+header: Astrid voice calls and terminal tools
+level: 36.0
+links:
+- HLR-TERM-CONFIG-016: null
+normative: true
+ref: ''
+references:
+- path: zmala_terminal/astrid/assistant_portrait.py
+  type: file
+- path: zmala_terminal/astrid/atlas.py
+  type: file
+- path: zmala_terminal/astrid/audio.py
+  type: file
+- path: zmala_terminal/astrid/blackboard.py
+  type: file
+- path: zmala_terminal/astrid/board_display.py
+  type: file
+- path: zmala_terminal/astrid/chalk.py
+  type: file
+- path: zmala_terminal/astrid/contact.py
+  type: file
+- path: zmala_terminal/astrid/labels.py
+  type: file
+- path: zmala_terminal/astrid/language.py
+  type: file
+- path: zmala_terminal/astrid/linux_audio.py
+  type: file
+- path: zmala_terminal/astrid/linux_view.py
+  type: file
+- path: zmala_terminal/astrid/memory.py
+  type: file
+- path: zmala_terminal/astrid/motion.py
+  type: file
+- path: zmala_terminal/astrid/portrait.py
+  type: file
+- path: zmala_terminal/astrid/replay.py
+  type: file
+- path: zmala_terminal/astrid/research.py
+  type: file
+- path: zmala_terminal/astrid/research_display.py
+  type: file
+- path: zmala_terminal/astrid/session.py
+  type: file
+- path: zmala_terminal/astrid/settings.py
+  type: file
+- path: zmala_terminal/astrid/storage.py
+  type: file
+- path: zmala_terminal/astrid/tv_display.py
+  type: file
+- path: zmala_terminal/astrid/tv_tools.py
+  type: file
+- path: zmala_terminal/astrid/usage.py
+  type: file
+- path: zmala_terminal/astrid/view.py
+  type: file
+- path: tests/terminal/LLT/test_assistant_locale.py
+  type: file
+reviewed: null
+scope: Core
+text: |
+  With a configured key and permission, show Astrid as a local Calls contact.
+  Default focus to Astrid unless a callable contact requested a callback.
+  Honour manual selection. Start listening only during the session. Release
+  the microphone and speaker on red, incoming call or permission revocation.
+  Acquire credentials over authenticated HTTPS only for live conversations.
+  Use speech activity with interruption handling. Show the microphone level
+  and report listening only with recent audio. Animate a local portrait or
+  use a voice indicator when the optional artwork is absent. Default to a
+  centred portrait without captions or status text. When captions are on,
+  show both speakers. Keep requested panels and critical errors visible.
+  Determine speech language for each new call. Use French for French, English
+  with Marin otherwise. Apply the choice to greetings, speech, board content
+  and delegated answers. Preserve names, original titles and the saved profile.
+  Support research with sources and a paged blackboard. Delegate programme
+  search and station queries to local tools. Offer choices for ambiguous
+  requests and wait for clarification. Start explicit, unambiguous viewing
+  or radio playback directly. New bookings require fresh affirmative speech
+  or green. Cancellation and deletion require green. Revalidate references
+  and conflicts before applying a decision. Abort expired proposals.
+  Use the server profile, important notes and relevant history. Learning
+  shall respect the shared terminal's preference and protect pinned notes.
+  Promote repeated ordinary preferences only if space remains. Save no raw
+  audio or full transcript as memory. Reject stale edits. Separate pending
+  notes and usage by enrollment and erase local copies on factory reset.
+  Deliver numeric usage after calls off the UI thread. Count cumulative
+  seconds once. Deduplicate response and search events, flag incomplete
+  data and retry up to 128 pending receipts for no more than 31 days.
+verification: |
+  Run the offline assistant tests for callback priority, incoming calls,
+  microphone activity, audio timing, language, display, tools, confirmations,
+  memory, reset and usage. Exercise missing artwork and optional fields.
+  Check a French and a non-French session with synthetic speech and muted
+  output on Pi hardware. Separately check physical audio, remote input,
+  screen layout and interruption during a real conversation.

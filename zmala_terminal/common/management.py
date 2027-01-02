@@ -65,6 +65,9 @@ class ManagementLoop:
             active = bool((tv and tv.needs_usb(time.time())) or self.setup_stage in USB_SETUP_STAGES or self.scanner or self.model.state in USB_CALL_STATES
                           or self.engine and self.engine.call or power.ringtone_preview_status in ('waiting', 'playing')
                           or power.playback_active)
+            assistant = getattr(self, 'assistant', None)
+            if assistant and assistant.live and assistant.session:
+                active = True
             power.update(active, self.presenter_input.battery, self.model.state == State.RINGING)
             if not (client and client.passive):
                 power.refresh(self.engine)
@@ -178,6 +181,10 @@ class ManagementLoop:
         # Hourly relay credentials change without an administrator's revision bump.
         # Apply them at idle; credential-only changes preserve the core and USB sleep.
         if (not self.model.config or config['configuration_version'] != self.model.config['configuration_version']
+                or config.get('astrid_configured') != self.model.config.get('astrid_configured')
+                or config.get('radio_stations') != self.model.config.get('radio_stations')
+                or config.get('astrid_captions') != self.model.config.get('astrid_captions')
+                or config.get('astrid_enabled') != self.model.config.get('astrid_enabled')
                 or config.get('secure_calls') != self.model.config.get('secure_calls')):
             self.apply_config(config)
             return

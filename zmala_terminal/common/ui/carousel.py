@@ -127,6 +127,9 @@ class CarouselView:
             return (None, step)
         if person is TV_CARD:
             return ('tv', step)
+        assistant = getattr(self, 'assistant', None)
+        if assistant and person is assistant.card:
+            return ('local:astrid', step)
         return (person['id'], person['name'], person.get('photo'), step, self.contact_presence(person),
                 self.model.notification_count(person['id']), bool(self.model.pending_callback(person)),
                 bool(self.model.incoming_callback(person)))
@@ -320,20 +323,22 @@ class CarouselView:
         x, y = center_x+(layout.offset(slot) if idle else width*.29*slot), center_y-(50 if s == 1.5 else 42)*s if idle else center_y-12*(1-focus)
         padding = (12+2*focus)*s
         bottom = y+size/2+padding+44*s*(1 if idle else 1-focus)+(STATUS_HEIGHT*s if idle and person else 0)
+        assistant = getattr(self, 'assistant', None)
+        is_assistant = assistant is not None and person is assistant.card
         if person is TV_CARD:
             self.draw_tv_shortcut(x, y, size, padding, bottom, selected)
             return
         ringing = self.model.state == State.RINGING
-        current = next((c for c in self.model.contacts if person and c['id'] == person['id']), person)
-        available = self.contact_online(current)
-        presence = self.contact_presence(current)
+        current = None if is_assistant else next((c for c in self.model.contacts if person and c['id'] == person['id']), person)
+        available = is_assistant or self.contact_online(current)
+        presence = 'available' if is_assistant else self.contact_presence(current)
         border = self.blend_color('#31594e', GREEN, .5+.5*math.sin((time.monotonic()-(self.ringing_started or 0))*3.5)) if ringing else ({'available': GREEN, 'push': '#388bff', 'offline': RED}[presence]) if idle else ACCENT
         self.avatar.create_rectangle(x-size/2-padding, y-size/2-padding, x+size/2+padding, bottom,
                                      fill='#211e32' if selected else PANEL,
                                      outline=border if selected or idle else '#2b3547', width=s*(4 if ringing or idle and selected else 2 if selected else 1),
                                      tags=('ring-card',) if ringing else ('contact-card',))
         # @llr LLR-TERM-UI-026
-        target = idle and selected and not self.moving_card and person
+        target = idle and selected and not self.moving_card and person and not is_assistant
         if target:
             self.portrait_animation_target = (person['id'], int(size))
         image = self.contact_image(person, int(size), '#211e32' if selected else PANEL)
@@ -346,10 +351,10 @@ class CarouselView:
                                     fill='#302943' if selected else '#253044', outline='')
             self.avatar.create_text(x, y, text=person['name'].strip()[0].upper() if person else '·',
                                     fill=ACCENT if selected else '#6d7b92', font=(self.font_family, max(10,int(size*.38)), 'bold'))
-        if idle and person and person['id'] in self.model.missed_calls:
+        if idle and person and not is_assistant and person['id'] in self.model.missed_calls:
             self.draw_missed_call(x+size/2-18, y-size/2+18, 22 if selected else 18, person['id'], count=self.model.notification_count(person['id']))
         # @llr LLR-TERM-HISTORY-022
-        if idle and self.model.pending_callback(person):
+        if idle and not is_assistant and self.model.pending_callback(person):
             badge = self.icon_renderer.callback(20 if selected else 16, ACCENT, BG)
             self.current_photos.append(badge)
             self.avatar.create_image(x-size/2+18, y-size/2+18, image=badge,
@@ -380,7 +385,8 @@ class CarouselView:
                                      tags=('contact-name', 'contact-name-'+person['id']) if person else ())
         if idle and person:
             label_width = min(layout.portrait_size*.5, max(40, height-154*s)) if self.simplified_pose else size
-            self.draw_contact_status(x, bottom, size, padding, selected, available, label_width, presence)
+            self.draw_contact_status(x, bottom, size, padding, selected, available, label_width, presence,
+                                     status_text=assistant.label if is_assistant else None)
         if ringing:
             phone = self.text_renderer.photo('☎', 'Segoe UI Symbol' if 'Segoe UI Symbol' in self.available_fonts else self.font_family,
                                               round(28*s), BG, GREEN, round(55*s))
@@ -444,7 +450,7 @@ class CarouselView:
                                  tags=tags+('callback-label',))
 
     # @llr LLR-TERM-NAV-005, LLR-TERM-UI-015
-    def draw_contact_status(self, x, bottom, size, padding, selected, available, label_width=None, presence=None):
+    def draw_contact_status(self, x, bottom, size, padding, selected, available, label_width=None, presence=None, status_text=None):
         presence = presence or ('available' if available else 'offline')
         color, background = {'available': (GREEN, '#193e31'), 'push': ('#388bff', '#152e50'),
                              'offline': (RED, '#41222a')}[presence]
@@ -460,7 +466,7 @@ class CarouselView:
         # Reserve separate icon/text regions. The smallest moving card supplies
         # a stable text width, so shaping stays cached throughout the animation.
         label_width = max(16, int(min(right-left-40*s, (size if label_width is None else label_width)+2*padding-46*s)))
-        text = self.text(label_key)
+        text = status_text or self.text(label_key)
         label = self.text_renderer.photo(text, self.font_family, font_size, background, color, label_width, True)
         while label.height() > (STATUS_HEIGHT-8)*s and font_size > 11:
             font_size -= 1
