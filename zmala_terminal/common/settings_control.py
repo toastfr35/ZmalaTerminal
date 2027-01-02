@@ -36,7 +36,8 @@ class SettingsControl:
         if feedback:
             level = (draft.options[draft.index] if self.settings_open and draft.editing
                      and draft.key == 'action_sound_volume' else config.get('action_sound_volume',20))
-            tv_playing = getattr(self, 'television', None) and self.television.tv.wanted
+            view = getattr(self, 'television', None)
+            tv_playing = view and (view.tv.wanted or getattr(view, 'page', None) == 'listen')
             feedback.set_enabled(bool(level and not tv_playing and self.engine and not editing and not self.setup_stage
                 and self.model.state in (State.HOME, State.CONFIRMING, State.CONFIRM_CALLBACK)
                 and not (self.engine and self.engine.call)
@@ -83,6 +84,10 @@ class SettingsControl:
 
     def new_settings_draft(self):
         draft = SettingsDraft()
+        if getattr(self, 'managed_astrid', False) and 'astrid_configured' in (self.model.config or {}):
+            if 'astrid_captions' in self.model.config:
+                draft.fields_order = ('astrid_captions',) + draft.fields_order
+            draft.fields_order = ('astrid_enabled',) + draft.fields_order
         if getattr(self, 'television', None):
             draft.fields_order = ('view_tv','scan_tv') + draft.fields_order
         return draft
@@ -176,7 +181,9 @@ class SettingsControl:
             else:
                 draft.confirm_exit = True
         elif button == 'green':
-            if draft.key in ('view_tv','scan_tv'):
+            if draft.key == 'astrid_enabled' and not self.model.config.get('astrid_configured'):
+                draft.editing = False
+            elif draft.key in ('view_tv','scan_tv'):
                 tv = self.television.tv
                 if draft.key == 'scan_tv':
                     tv.apply({'action':'scan'})

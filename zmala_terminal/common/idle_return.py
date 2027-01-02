@@ -46,7 +46,8 @@ class IdleCountdown:
 class IdleReturn:
     # @llr LLR-TERM-TV-030
     def tick_tv_idle(self, now):
-        if getattr(self,'television',None) and self.television.tv.wanted:
+        view = getattr(self, 'television', None)
+        if view and (view.tv.wanted or getattr(view, 'page', None) == 'listen'):
             self.last_button = now
         session = self.tv_control.browsing_session()
         config = self.model.config or {}

@@ -366,6 +366,9 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             return
         if getattr(self, 'scene', None):
             self.scene.invalidate()
+        assistant = getattr(self, 'assistant', None)
+        if assistant:
+            assistant.sync_calls()
         self.render_ringing_controls()
         if self.update_usb_setup() or self.update_pairing_page():
             return
@@ -446,6 +449,8 @@ class TerminalDisplay(CarouselView, ConfirmationView, RemoteHelpView, SettingsVi
             tv = getattr(self, 'television', None)
             if state == State.HOME and tv and tv.tv_shortcut_selected():
                 self.title.configure(text=tv.text('return_tv'))
+                subtitle = ''
+            if state == State.HOME and assistant and assistant.selected:
                 subtitle = ''
             self.subtitle.configure(text=subtitle, fg=subtitle_color)
             if state in (State.HOME, State.RINGING) and not subtitle:

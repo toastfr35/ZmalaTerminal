@@ -52,6 +52,9 @@ def validate(config, device_id):
             attempts = results.get(key+'_attempts')
             if results.get(key) not in ('passed', 'failed', 'skipped') or type(attempts) is not int or attempts < 0:
                 raise ValueError('Invalid TV test result')
+    for field in ('astrid_configured', 'astrid_enabled', 'astrid_captions'):
+        if field in config and type(config[field]) is not bool:
+            raise ValueError('Invalid Astrid setting')
     if 'auto_framing' in config and type(config['auto_framing']) is not bool:
         raise ValueError('Automatic framing must be enabled or disabled')
     if 'c20_speaker_volume' in config and (type(config['c20_speaker_volume']) is not int

@@ -39,6 +39,9 @@ class CallControl:
             if not self.model.incoming(user, domain):
                 self.engine.call_decline(call, 6 if self.model.state != State.HOME else 2)
                 return
+            assistant = getattr(self, 'assistant', None)
+            if assistant and (assistant.session or assistant.start_failed):
+                assistant.dismiss()
             # @llr LLR-TERM-POWER-014, LLR-TERM-POWER-016
             if getattr(self, 'usb_power', None):
                 self.usb_power.require(urgent=True)

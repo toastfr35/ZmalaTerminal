@@ -27,7 +27,8 @@ def package(destination=None):
         tarfile.open(fileobj=stream, mode='w') as archive,
     ):
         tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', 'zmala_terminal/common',
-                                           'zmala_terminal/linux', 'build_tools/linux'], cwd=ROOT)
+                                           'zmala_terminal/linux', 'zmala_terminal/experimental/astrid',
+                                           'build_tools/linux'], cwd=ROOT)
         for name in sorted(filter(None, tracked.decode().split('\0'))):
             path = ROOT/name
             if not path.is_file() or any(part in ('data', '__pycache__', 'framing-runtime', 'turn-runtime', 'models',

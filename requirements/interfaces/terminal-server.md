@@ -119,7 +119,8 @@ records installer confirmation of two-way media using the app over mobile data.
 - Settings writable by the Terminal are language, auto_answer,
   auto_answer_seconds, auto_framing, c20_speaker_volume, ringtone_volume,
   action_sound_volume, carousel_portraits, tv_idle_seconds, ringtone,
-  usb_power, usb_idle_seconds, tv_profile and tv_test_results.
+  usb_power, usb_idle_seconds, tv_profile, tv_test_results and, on supporting
+  terminals, astrid_enabled and astrid_captions. Change one Astrid field per request.
   The shared language catalogue supplies allowed language codes. Volume
   values are integer 0–100, portrait counts are 3 or 5, and TV idle delay
   is 0, 30, 60, 120, 300, 600, 1200 or 1800 seconds. Zero means disabled.
@@ -313,3 +314,76 @@ acknowledgements. Older peers can omit or ignore both optional fields.
 Admin GET /api/television?id=ACCOUNT&guide=SERVICE returns programmes when
 available or null while waiting for the terminal. Scheduling uses the existing
 schedule action and original broadcast times.
+
+## Internet radio
+
+Terminal configuration may include `radio_stations`, up to 12 ordered favourites.
+Each entry has string fields `key`, `name`, `genre`, `url` (public HTTPS stream)
+and `codec` (MP3 or AAC). Missing or empty lists hide the card. Older terminals
+can ignore this field. Changes advance the configuration version.
+
+Admin GET /api/radio?id=ACCOUNT returns `stations`. Adding `q` searches the
+French directory and returns `results`. PUT accepts ordered station keys in
+`stations` and the last saved key list in `expected`. The server resolves
+keys from existing favourites and directory results, rejecting stale edits.
+An unchanged selection preserves the configuration revision. An explicit
+empty list hides the terminal card. The six initial stations apply when
+the administrator has never saved a selection. Older servers can omit
+the field. Terminals receiving no list shall continue without radio.
+
+## Experimental Astrid voice assistant
+
+After a live session, the enrolled terminal may POST one numeric receipt to
+`/api/device/astrid/usage` over authenticated HTTPS. Version 1 covers GPT-Live
+1.2 audio and standard GPT-6.1 Terra. Fields are `version`, random UUID `id`,
+`ended` (Unix seconds), cumulative `seconds`, boolean `partial`, `searches`,
+and `short` and `long` token counts (each [uncached input, cached input, output]).
+Use long rates above 272000 input tokens per response. Retries reuse the UUID.
+Accept receipts for up to 31 days and count them once per enrollment.
+No audio, transcript, queries, API key or provider response IDs are included.
+Reporting failures must not interrupt conversations. Older peers can omit
+receipts or reject this optional route. Administrator GET
+`/api/astrid/usage?id=ACCOUNT` over HTTPS returns daily estimated USD costs
+by UTC end date, separate from profile and memory. Retain at most 400 days.
+
+A supporting server includes optional boolean `astrid_configured` (key present)
+and `astrid_enabled` (effective permission) in terminal configuration. Absent
+fields disable managed Astrid. The local settings request may change
+`astrid_enabled` or `astrid_captions` in a single compare-and-set operation. A newly configured key
+enables Astrid by default. Explicit preferences follow the device enrollment
+across key replacement and removal. Without a key Astrid is unavailable.
+
+The optional boolean `astrid_captions` defaults to false. It controls both
+spoken turns on screen independently of availability or listening status.
+Over HTTPS, an administrator manages a terminal's key and permission via
+`/api/astrid?id=...` (GET settings, PUT key, enabled, captions, profile or memory, DELETE key). Mutations
+identify the expected device serial. PUT carries exactly one setting alongside
+the serial. DELETE carries only the serial. Only the enrolled, enabled terminal can
+GET `/api/device/astrid` over HTTPS with its bearer token to obtain its own
+key in memory at live session start. Never include the key in snapshots,
+admin responses, logs, backups or the terminal cache. Silent replay is offline.
+
+The dedicated admin GET includes defaults and profile overrides for greeting
+(240 characters), personality, goals, household and preferences (1200 each).
+A profile PUT replaces the overrides. Blank fields restore defaults. The live
+device GET may add the effective profile and memory. Older peers can omit or
+ignore these fields. Neither is included in ordinary configuration snapshots.
+
+Memory contains enabled (automatic learning, initially true), up to 30 important
+notes of 160 characters each, and an opaque revision. The optional auto
+list identifies automatically promoted important notes. Others are pinned
+by the administrator. Optional archive contains up to 400 dated entries
+with text (160 characters), date (YYYY-MM-DD), category and hits (1–9999).
+Missing arrays are empty on initial load. Updates from older peers omitting
+archive preserve existing history. Devices cannot remove pinned notes. The enabled terminal
+may POST this object to /api/device/astrid/memory over authenticated HTTPS
+while learning is enabled. Administrators PUT serial and memory to the admin
+route. Either returns the updated memory or 409 on a stale revision. The Pi
+refreshes its private local copy at conversation start. Server edits supersede
+unsynced changes. Notes are shared by users of the terminal. The profile and important notes
+are sent to OpenAI. The terminal chooses French for a French locale and
+English otherwise at the beginning of each live session. Language changes
+do not replace the stored profile, notes or programme titles. Local archive queries return up to five matches ranked
+by subject, recency and repeated mentions. A repeated preference across
+two calls is promoted if space is available. Learning may be disabled
+without deleting previously saved notes. No audio or full transcripts are stored as memory.

@@ -1787,6 +1787,90 @@ catalog uses “Melody” for the previously misnamed ringtone. The library is l
 test data, not a change to a live Server catalog.
 Windows does not qualify physical CEC, Pi audio or native call media.
 
+### Calling Astrid
+
+1. Use the server's HTTPS administration page to configure an OpenAI project
+   key for the enrolled terminal. Check the Astrid switch on the server or
+   in terminal settings. With no key, or with an older server, calls to
+   family members remain available without Astrid.
+2. Open **Family calls**. Pending callback requests take priority. Otherwise
+   Astrid is the first contact. Select her with green and wait for the
+   microphone indicator before speaking. The USB microphone and speaker
+   handle conversation audio. Leave a short pause between turns.
+3. Speak French when the terminal language is French, or English for any
+   other language. Each new conversation picks up the current language.
+   The English voice is Marin. Names and TV programme titles stay as listed.
+4. Press red to leave. An incoming family call takes priority over Astrid.
+
+**Captions** are off initially. Enable them on the terminal or server to
+check what Astrid understood and read the reply. With captions off the
+portrait is centred and routine state text is hidden. Results can still
+appear beside Astrid. For instance, ask for a shopping list, instructions
+or a web search. Use the arrows to page through a long board and green to
+dismiss it. Check the displayed sources for research answers.
+
+With television configured, try these requests.
+
+| Request | What happens |
+| --- | --- |
+| “Put the news on” | Astrid checks the live guide. If there are several matches, name a channel when asked. |
+| “What's on tonight?” | The terminal shows programme results from its own guide. |
+| “Record that programme” | Review the channel and time. Confirm on a later turn with an explicit yes or use green. The single-tuner overlap and storage rules still apply. |
+| “Play my recording” | Choose a title if several match. An explicit playback or watch request starts playback directly. |
+| “Cancel that booking” or “Delete this recording” | Check the item on screen and press green to confirm the change. |
+| “What's playing on my radio stations?” | Astrid checks the saved stations. Some streams provide no track information. Name a station to start it. |
+
+**Privacy.** Live conversation uses OpenAI over the Internet and can incur
+charges. Users of one terminal share the household profile and memories.
+Astrid does not identify speakers. Relevant notes can be sent with a
+request or spoken aloud. Use the server to review notes or disable learning.
+The terminal keeps a private copy of memory and retries numeric usage reports
+for the same enrolment only. Removing a key stops new sessions. A lost
+connection can delay usage reporting.
+
+### Internet radio
+
+In TV mode, **Radio** appears between channels and recordings when the
+server supplies favourites. Use the arrows to choose a station and green
+to listen. While listening, the arrows change stations, the middle button
+opens HDMI volume, and green or red returns to the station list. Radio
+pauses for calls. No TV tuner is needed for a stream.
+
+After 30 seconds of continuous playback the entire picture goes black.
+Audio continues. The first button only restores the picture. Press again
+to change station, adjust sound or leave. The timer starts again after
+waking or changing station. For a missing station check the server's
+favourites. For a stream that will not start check Internet access and
+the decoder, then try another station.
+
+### Assistant development and packaging
+
+The native terminal handles the calls UI, audio and media controls locally.
+The live session uses GPT-Live 1.2 with GPT-6.1 Terra for delegated work.
+No PC, local web server or browser is needed on the Pi. The Linux installer
+provides PyAV, NumPy, SciPy and the Python websockets client. On an older
+development image check the packages in `build_tools/linux/dependencies.txt`
+before replacing the application alone.
+
+The package includes the assistant runtime, radio art and board resources.
+An optional locally rendered portrait adds mouth, eye and expression
+animation. Without it the terminal shows an audio-reactive indicator.
+To prepare frames on a development PC, run
+`python render_astrid.py PATH_TO_MODEL.model3.json` with a locally licensed
+model and its rendering dependencies. Keep model files and rendered frames
+out of Git and release packages. The Pi can load the 26 PNG frames
+(`0-0.png` through `1-12.png`) and optional expression atlas from
+`/var/lib/zmalacall/kei-frames`.
+
+Run `make test-assistant` with the dependencies in
+`build_tools/assistant-test-requirements.txt` for offline checks. On Windows,
+use `python -m zmala_terminal.windows.radio_preview` for the station picker
+or `python open_native_kei.py --audio-test` for a headset check.
+`--french-test` adds transcription and replay. `--live` uses the developer's
+local OpenAI key in `~/openai-api-key.txt`. Treat live and transcription
+tests as billable. Demo and comparison modes require separate local media.
+Never commit keys, voice recordings, transcripts or household notes.
+
 ### HD television playback
 
 The Pi 4 player decodes HD H.264 pictures in parallel and deinterlaces interlaced

@@ -188,6 +188,8 @@ class TelevisionView:
 
     def go(self, page, index=0):
         self.clear_title_scroll()
+        if page == "family" and getattr(self.app, "assistant", None):
+            self.app.assistant.follow_default = True
         self.page, self.index = page, index
         if page == "channels":
             self.restore_channel()
@@ -204,9 +206,9 @@ class TelevisionView:
             self.go("home", self.card)
 
     def tv_shortcut_selected(self):
-        return (
-            self.tv.enabled and self.page == "family" and (self.tv_selected or not self.app.model.contacts)
-        )
+        if not self.tv.enabled or self.page != "family":
+            return False
+        return self.tv_selected or (not self.app.model.contacts and not getattr(self.app, "assistant", None))
 
     def press(self, button):
         if not self.tv.enabled or self.app.model.state != State.HOME:

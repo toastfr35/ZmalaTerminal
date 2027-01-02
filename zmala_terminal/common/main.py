@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 import queue
 import re
+import sys
 import threading
 import tkinter as tk
 import tkinter.font as tkfont
@@ -44,8 +45,16 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         self.bind_inputs()
         self.television = None
         if Path('/usr/lib/zmala/role').is_file() or Path('/dev/dvb').exists():
-            from zmala_terminal.common.ui.television import TelevisionView
-            self.television = TelevisionView(self)
+            from zmala_terminal.common.ui.radio import RadioHub
+            self.television = RadioHub(self)
+        self.assistant = None
+        self.managed_astrid = sys.platform == 'linux'
+        if profile == 'native-kei' and sys.platform == 'win32':
+            from zmala_terminal.windows.native_assistant import NativeAssistant
+            self.assistant = NativeAssistant(self)
+            if not self.configuration:
+                self.setup_stage = None
+                self.language = 'fr'
         self.start_services()
 
     def create_window(self, fullscreen):
@@ -195,7 +204,11 @@ class Terminal(InputControl, ConfigurationControl, IdleReturn, SettingsControl,
         if self.closed:
             return
         self.closed = True
+        if getattr(self, 'assistant', None):
+            self.assistant.close()
         if getattr(self, 'television', None):
+            if getattr(self.television, 'radio', None):
+                self.television.radio.stop()
             self.television.tv.stop()
             if self.television.power:
                 self.television.power.__exit__(None,None,None)

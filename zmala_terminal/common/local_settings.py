@@ -67,6 +67,10 @@ class SettingsDraft:
 
     @staticmethod
     def value(config, key):
+        if key == 'astrid_captions':
+            return config.get(key) is True
+        if key == 'astrid_enabled':
+            return config.get('astrid_configured') is True and config.get(key, True) is True
         if key == 'ringtone_volume':
             return config.get(key, config.get('c20_speaker_volume', 50))
         if key == 'auto_answer':
@@ -87,7 +91,7 @@ class SettingsDraft:
                         else list(TV_IDLE_DELAYS) if key == 'tv_idle_seconds'
                         else list(USB_IDLE_DELAYS) if key == 'usb_idle_seconds'
                         else list(USB_POWER_MODES) if key == 'usb_power'
-                        else [False, True] if key in ('auto_framing','view_tv')
+                        else [False, True] if key in ('auto_framing','view_tv','astrid_enabled','astrid_captions')
                         else list(range(0, 101, 5)) if key in ('ringtone_volume', 'action_sound_volume') else [3, 5])
         self.index = self.options.index(value) if value in self.options else 0
         if key in ('ringtone_volume', 'action_sound_volume') and value not in self.options:
