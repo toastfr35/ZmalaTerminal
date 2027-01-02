@@ -7,8 +7,8 @@ from threading import Thread
 import time
 from urllib.parse import urlsplit
 
-from zmala_terminal.experimental.astrid.replay import SilentReplay
-from zmala_terminal.experimental.astrid.view import AssistantView
+from zmala_terminal.astrid.replay import SilentReplay
+from zmala_terminal.astrid.view import AssistantView
 
 
 def preload_audio() -> None:
@@ -72,7 +72,7 @@ class LinuxAssistant(AssistantView):
     def create_session(self):
         if self.demo:
             return SilentReplay(self.folder / 'demo.json')
-        from zmala_terminal.experimental.astrid.session import LiveConversation
+        from zmala_terminal.astrid.session import LiveConversation
         from .linux_audio import NuroumAudio
 
         from .memory import Memory

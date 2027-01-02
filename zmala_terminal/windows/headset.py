@@ -6,7 +6,7 @@ import threading
 
 import sounddevice as sd
 
-from zmala_terminal.experimental.astrid.settings import DEVICE_TIMEOUT
+from zmala_terminal.astrid.settings import DEVICE_TIMEOUT
 
 _microphone = threading.Lock()
 # On this Logi headset the strongest measured echo was -44.6 dBFS per 32 ms.

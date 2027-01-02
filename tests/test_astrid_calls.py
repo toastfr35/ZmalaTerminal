@@ -8,7 +8,7 @@ from zmala_terminal.common.carousel import call_entries, TV_CARD
 from zmala_terminal.common.input_control import InputControl
 from zmala_terminal.common.model import State, TerminalModel
 from zmala_terminal.common.ui.television import TelevisionView
-from zmala_terminal.experimental.astrid.contact import AssistantContact
+from zmala_terminal.astrid.contact import AssistantContact
 
 
 def request(sender='bob', target='me', status='pending'):

@@ -6,8 +6,8 @@
 from unittest import TestCase
 
 from zmala_terminal.common.localization import LANGUAGES
-from zmala_terminal.experimental.astrid.labels import label
-from zmala_terminal.experimental.astrid.language import (
+from zmala_terminal.astrid.labels import label
+from zmala_terminal.astrid.language import (
     ENGLISH_VOICE, FRENCH_GREETING, conversation_language, welcome,
 )
 

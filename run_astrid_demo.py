@@ -8,7 +8,7 @@ import tkinter as tk
 
 from zmala_terminal.common.model import TerminalModel
 from zmala_terminal.common.ui.scene import Scene
-from zmala_terminal.experimental.astrid.linux_view import LinuxAssistant
+from zmala_terminal.astrid.linux_view import LinuxAssistant
 
 
 class Preview:
@@ -119,8 +119,8 @@ class MeasuredView(LinuxAssistant):
                         set(sys.modules)
                         & {
                             'sounddevice',
-                            'zmala_terminal.experimental.astrid.linux_audio',
-                            'zmala_terminal.experimental.astrid.audio',
+                            'zmala_terminal.astrid.linux_audio',
+                            'zmala_terminal.astrid.audio',
                         }
                     ),
                 )

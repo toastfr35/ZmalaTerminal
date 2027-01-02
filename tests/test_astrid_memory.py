@@ -5,8 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 
-from zmala_terminal.experimental.astrid.memory import Memory, preference
-from zmala_terminal.experimental.astrid.session import start_event
+from zmala_terminal.astrid.memory import Memory, preference
+from zmala_terminal.astrid.session import start_event
 
 
 class AstridMemory(TestCase):

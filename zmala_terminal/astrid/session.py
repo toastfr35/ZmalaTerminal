@@ -12,7 +12,7 @@ import time
 
 import websockets
 
-from zmala_terminal.experimental.astrid.settings import (
+from zmala_terminal.astrid.settings import (
     Phase,
     MIC_FRESH_SECONDS,
     DEVICE_TIMEOUT,

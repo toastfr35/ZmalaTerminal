@@ -6,12 +6,12 @@ from unittest.mock import Mock, patch
 import sys
 
 import numpy as np
-from zmala_terminal.experimental.astrid.replay import Replay
-from zmala_terminal.experimental.astrid.linux_audio import transfer, stream, alsa, CAPTURE, PLAYBACK, NuroumAudio
+from zmala_terminal.astrid.replay import Replay
+from zmala_terminal.astrid.linux_audio import transfer, stream, alsa, CAPTURE, PLAYBACK, NuroumAudio
 
 
 class ReplayTests(TestCase):
-    @patch('zmala_terminal.experimental.astrid.replay.time.monotonic')
+    @patch('zmala_terminal.astrid.replay.time.monotonic')
     def test_silent_positions_do_not_drift_during_pause(self, now):
         now.return_value = 100
         session = Replay([(0, 'LISTENING', '', '')], [0] * 50, 48000)
@@ -30,7 +30,7 @@ class ReplayTests(TestCase):
         self.assertEqual(session.position(), 0)
 
     def test_shared_view_has_no_windows_imports(self):
-        folder = Path(__file__).resolve().parents[1] / 'zmala_terminal/experimental/astrid'
+        folder = Path(__file__).resolve().parents[1] / 'zmala_terminal/astrid'
         for name in ('view', 'assistant_portrait', 'replay'):
             code = (folder / (name + '.py')).read_text(encoding='utf-8')
             self.assertNotIn('import sounddevice', code)
@@ -50,8 +50,8 @@ class AudioTests(TestCase):
 
     def test_missing_nuroum_does_not_fall_back_to_system_audio(self):
         with (
-            patch('zmala_terminal.experimental.astrid.linux_audio.audio_card', side_effect=FileNotFoundError),
-            patch('zmala_terminal.experimental.astrid.linux_audio.alsa') as load,
+            patch('zmala_terminal.astrid.linux_audio.audio_card', side_effect=FileNotFoundError),
+            patch('zmala_terminal.astrid.linux_audio.alsa') as load,
         ):
             with self.assertRaises(FileNotFoundError):
                 NuroumAudio(None).open(Mock())
@@ -70,10 +70,10 @@ class AudioTests(TestCase):
 
 
 class ManagedAssistantTests(TestCase):
-    @patch('zmala_terminal.experimental.astrid.linux_view.Thread')
-    @patch('zmala_terminal.experimental.astrid.view.AssistantView.__init__', return_value=None)
+    @patch('zmala_terminal.astrid.linux_view.Thread')
+    @patch('zmala_terminal.astrid.view.AssistantView.__init__', return_value=None)
     def test_only_live_contact_preloads_audio_in_background(self, init, thread):
-        from zmala_terminal.experimental.astrid.linux_view import LinuxAssistant, preload_audio
+        from zmala_terminal.astrid.linux_view import LinuxAssistant, preload_audio
 
         LinuxAssistant(Mock(), 'silent')
         thread.assert_not_called()
@@ -84,12 +84,12 @@ class ManagedAssistantTests(TestCase):
         thread.return_value.start.assert_called_once_with()
         app.configuration.cache.with_name.return_value.is_file.return_value = True
         LinuxAssistant(app, 'live')
-        from zmala_terminal.experimental.astrid.usage import submit
+        from zmala_terminal.astrid.usage import submit
         thread.assert_any_call(target=submit, args=(app.configuration,), name='astrid-usage', daemon=True)
 
-    @patch('zmala_terminal.experimental.astrid.linux_view.import_module')
+    @patch('zmala_terminal.astrid.linux_view.import_module')
     def test_preload_only_imports_modules_and_allows_retry(self, load):
-        from zmala_terminal.experimental.astrid.linux_view import preload_audio
+        from zmala_terminal.astrid.linux_view import preload_audio
 
         load.side_effect = ImportError()
         with self.assertLogs(level='WARNING'):
@@ -116,9 +116,9 @@ class ManagedAssistantTests(TestCase):
         app.managed_astrid = False
         self.assertNotIn('astrid_enabled', app.new_settings_draft().fields_order)
 
-    @patch('zmala_terminal.experimental.astrid.linux_view.LinuxAssistant')
+    @patch('zmala_terminal.astrid.linux_view.LinuxAssistant')
     def test_contact_lifetime_and_revocation(self, factory):
-        from zmala_terminal.experimental.astrid.linux_view import sync_assistant
+        from zmala_terminal.astrid.linux_view import sync_assistant
 
         app = Mock(assistant=None)
         sync_assistant(app, {'astrid_configured': False, 'astrid_enabled': True})
@@ -133,7 +133,7 @@ class ManagedAssistantTests(TestCase):
         self.assertIsNone(app.assistant)
 
     def test_key_only_over_https_in_current_enrollment(self):
-        from zmala_terminal.experimental.astrid.linux_view import read_key
+        from zmala_terminal.astrid.linux_view import read_key
 
         config = Mock(cancelled=False, bootstrap={'server_url': 'http://server'})
         with self.assertRaises(PermissionError):
@@ -148,7 +148,7 @@ class ManagedAssistantTests(TestCase):
             read_key(config)
 
     def test_conversation_text_off_by_default_and_cleared_on_disable(self):
-        from zmala_terminal.experimental.astrid.view import AssistantView
+        from zmala_terminal.astrid.view import AssistantView
 
         scene = Mock(transcript='Bonjour', caption='Salut')
         config = scene.app.model.config = {}
@@ -161,7 +161,7 @@ class ManagedAssistantTests(TestCase):
             self.assertEqual(labels, ['Vous · Bonjour', 'Salut'] if visible else ['', ''])
 
     def test_caption_setting_controls_status_and_vertical_position(self):
-        from zmala_terminal.experimental.astrid.view import AssistantView
+        from zmala_terminal.astrid.view import AssistantView
 
         scene = Mock(start_failed=False, demo=False, diagnostic=False, comparison=False, live=False)
         scene.portrait.size = 549
@@ -172,15 +172,15 @@ class ManagedAssistantTests(TestCase):
             scene.portrait.place.assert_called_with(960, centre)
             self.assertEqual(scene.canvas.create_text.call_args_list[0].kwargs['state'], state)
 
-    @patch('zmala_terminal.experimental.astrid.assistant_portrait.ImageTk.PhotoImage', new=lambda image: image)
+    @patch('zmala_terminal.astrid.assistant_portrait.ImageTk.PhotoImage', new=lambda image: image)
     def test_halo_clips_shoulders_and_stays_fixed_during_breathing(self):
         from PIL import Image
-        from zmala_terminal.experimental.astrid.assistant_portrait import PortraitView
-        from zmala_terminal.experimental.astrid.motion import Pose
+        from zmala_terminal.astrid.assistant_portrait import PortraitView
+        from zmala_terminal.astrid.motion import Pose
 
         canvas = Mock()
         canvas.create_image.side_effect = range(5)
-        with patch('zmala_terminal.experimental.astrid.assistant_portrait.Portrait') as still:
+        with patch('zmala_terminal.astrid.assistant_portrait.Portrait') as still:
             still.return_value.box = (0, 0)
             still.return_value.base.return_value = Image.new('RGBA', (549, 549), 'white')
             portrait = PortraitView(canvas, Path(__file__).parent, 549)
@@ -195,7 +195,7 @@ class ManagedAssistantTests(TestCase):
             portrait.close()
 
     def test_no_research_spinner_or_model_badge_with_hidden_state(self):
-        from zmala_terminal.experimental.astrid.research_display import ResearchDisplay
+        from zmala_terminal.astrid.research_display import ResearchDisplay
 
         display = ResearchDisplay.__new__(ResearchDisplay)
         display.canvas = Mock()

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from zmala_terminal.experimental.astrid.session import (
+from zmala_terminal.astrid.session import (
     LiveConversation as Session,
     URL as URL,
     start_event as start_event,

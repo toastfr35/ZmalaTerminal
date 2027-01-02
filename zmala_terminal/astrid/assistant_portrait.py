@@ -4,8 +4,8 @@ from collections import OrderedDict
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageTk
-from zmala_terminal.experimental.astrid.atlas import ATLAS, PORTRAIT_SIZE, Atlas, sized
-from zmala_terminal.experimental.astrid.portrait import Portrait
+from zmala_terminal.astrid.atlas import ATLAS, PORTRAIT_SIZE, Atlas, sized
+from zmala_terminal.astrid.portrait import Portrait
 
 # Keep the 37 reusable head frames through the session (43 MiB at 1080p).
 # Only the much smaller combinations of jaw and eyelid tiles need eviction.

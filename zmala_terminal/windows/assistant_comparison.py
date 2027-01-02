@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageTk, ImageDraw
 import sounddevice as sd
 
-from zmala_terminal.experimental.astrid.settings import MIC_RATE as RATE, LIP_SAMPLES, DEVICE_TIMEOUT
+from zmala_terminal.astrid.settings import MIC_RATE as RATE, LIP_SAMPLES, DEVICE_TIMEOUT
 from .headset import endpoint
 
 BLINK = range(82, 88)

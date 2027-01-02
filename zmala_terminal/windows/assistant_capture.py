@@ -10,7 +10,7 @@ import numpy as np
 import onnxruntime as ort
 from scipy.signal import butter, correlate, sosfilt
 
-from zmala_terminal.experimental.astrid.settings import (
+from zmala_terminal.astrid.settings import (
     MIC_RATE,
     DEFAULT_PAUSE,
     FRAME_MS,

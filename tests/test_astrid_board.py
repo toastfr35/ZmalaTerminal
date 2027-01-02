@@ -4,10 +4,10 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from zmala_terminal.experimental.astrid.blackboard import Blackboard, configure_board
-from zmala_terminal.experimental.astrid.chalk import Slate, weather_icon
-from zmala_terminal.experimental.astrid.session import LiveConversation, start_event
-from zmala_terminal.experimental.astrid.view import AssistantView
+from zmala_terminal.astrid.blackboard import Blackboard, configure_board
+from zmala_terminal.astrid.chalk import Slate, weather_icon
+from zmala_terminal.astrid.session import LiveConversation, start_event
+from zmala_terminal.astrid.view import AssistantView
 
 
 def document(layout='liste', rows=('250 g|de farine', '3|œufs')):

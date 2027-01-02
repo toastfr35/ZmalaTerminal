@@ -14,7 +14,7 @@ import numpy as np
 import sounddevice as sd
 
 from .assistant_capture import SpeechDetector
-from zmala_terminal.experimental.astrid.settings import (
+from zmala_terminal.astrid.settings import (
     DEFAULT_PAUSE,
     FRAME_SAMPLES,
     MIC_RATE,

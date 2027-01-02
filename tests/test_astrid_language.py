@@ -6,15 +6,15 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from zmala_terminal.common.localization import LANGUAGES
-from zmala_terminal.experimental.astrid.blackboard import configure_board
-from zmala_terminal.experimental.astrid.chalk import weather_icon
-from zmala_terminal.experimental.astrid.labels import label
-from zmala_terminal.experimental.astrid.language import FRENCH_GREETING, conversation_language, welcome
-from zmala_terminal.experimental.astrid.linux_view import LinuxAssistant
-from zmala_terminal.experimental.astrid.memory import configure_memory, preference
-from zmala_terminal.experimental.astrid.session import start_event
-from zmala_terminal.experimental.astrid.tv_tools import TVTools, vague_news
-from zmala_terminal.experimental.astrid.view import AssistantView
+from zmala_terminal.astrid.blackboard import configure_board
+from zmala_terminal.astrid.chalk import weather_icon
+from zmala_terminal.astrid.labels import label
+from zmala_terminal.astrid.language import FRENCH_GREETING, conversation_language, welcome
+from zmala_terminal.astrid.linux_view import LinuxAssistant
+from zmala_terminal.astrid.memory import configure_memory, preference
+from zmala_terminal.astrid.session import start_event
+from zmala_terminal.astrid.tv_tools import TVTools, vague_news
+from zmala_terminal.astrid.view import AssistantView
 
 
 class AstridLanguage(TestCase):

@@ -27,7 +27,7 @@ def package(destination=None):
         tarfile.open(fileobj=stream, mode='w') as archive,
     ):
         tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', 'zmala_terminal/common',
-                                           'zmala_terminal/linux', 'zmala_terminal/experimental/astrid',
+                                           'zmala_terminal/linux', 'zmala_terminal/astrid',
                                            'build_tools/linux'], cwd=ROOT)
         for name in sorted(filter(None, tracked.decode().split('\0'))):
             path = ROOT/name

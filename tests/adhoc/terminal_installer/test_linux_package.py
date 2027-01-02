@@ -81,6 +81,9 @@ class LinuxPackageTests(unittest.TestCase):
                 for tool in ('tv-plugin-self-test.py', 'tv_plugin_self_test.py', 'tv_test_camera.py', 'tv_test_card.py', 'tv_test_processes.py'):
                     self.assertIn('build_tools/linux/'+tool, names)
                 for runtime in ('common/platform_services.py', 'common/callbacks.py', 'common/server_sync.py',
+                                'common/ui/radio.py', 'common/radio.py', 'common/assets/radio/receiver.png',
+                                'astrid/linux_view.py', 'astrid/session.py', 'astrid/linux_audio.py',
+                                'astrid/chalk/slate.png', 'astrid/chalk/OFL.txt',
                                 'common/config_changes.py', 'common/media_adapter.py', 'common/tv_session.py',
                                 'linux/tv_plugins/samsung/driver.py'):
                     self.assertIn('zmala_terminal/'+runtime, names)

@@ -12,8 +12,8 @@ from zmala_terminal.common.radio import Station, stations_from, public_connect
 from zmala_terminal.common.radio_titles import current_title, UNKNOWN
 from zmala_terminal.common.settings_control import SettingsControl
 from zmala_terminal.common.ui.radio import RadioHub
-from zmala_terminal.experimental.astrid.tv_display import TVDisplay
-from zmala_terminal.experimental.astrid.tv_tools import TVTools
+from zmala_terminal.astrid.tv_display import TVDisplay
+from zmala_terminal.astrid.tv_tools import TVTools
 
 
 class Controller(InputControl, SettingsControl):

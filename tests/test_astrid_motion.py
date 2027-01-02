@@ -1,6 +1,6 @@
 import unittest
-from zmala_terminal.experimental.astrid.motion import Motion
-from zmala_terminal.experimental.astrid.settings import Phase
+from zmala_terminal.astrid.motion import Motion
+from zmala_terminal.astrid.settings import Phase
 
 
 class MotionTests(unittest.TestCase):

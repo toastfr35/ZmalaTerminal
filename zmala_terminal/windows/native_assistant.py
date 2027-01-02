@@ -3,7 +3,7 @@
 from contextlib import suppress
 import time
 import hid
-from zmala_terminal.experimental.astrid.view import AssistantView
+from zmala_terminal.astrid.view import AssistantView
 from .audio_check import AudioCheck
 
 

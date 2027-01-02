@@ -8,8 +8,8 @@ import time
 
 import numpy as np
 
-from zmala_terminal.experimental.astrid.audio import BLOCK, LiveAudio
-from zmala_terminal.experimental.astrid.settings import MIC_RATE
+from zmala_terminal.astrid.audio import BLOCK, LiveAudio
+from zmala_terminal.astrid.settings import MIC_RATE
 from zmala_terminal.linux.nuroum import audio_card
 
 PLAYBACK, CAPTURE = 0, 1

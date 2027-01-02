@@ -1,6 +1,6 @@
 """Replay the synthetic caller and Astrid's recorded replies without opening a microphone."""
 
-from zmala_terminal.experimental.astrid.replay import Replay
+from zmala_terminal.astrid.replay import Replay
 import json
 
 import numpy as np

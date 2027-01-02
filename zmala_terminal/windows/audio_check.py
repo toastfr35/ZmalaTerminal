@@ -3,7 +3,7 @@
 import math
 import time
 
-from zmala_terminal.experimental.astrid.settings import FRAME_MS
+from zmala_terminal.astrid.settings import FRAME_MS
 
 WHITE = '#f3f6ff'
 DIM = '#a9bcd5'

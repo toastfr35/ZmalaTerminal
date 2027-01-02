@@ -8,7 +8,7 @@ import subprocess
 import tarfile
 import zipfile
 
-from zmala_terminal.experimental.astrid.atlas import PORTRAIT_SIZE, sized
+from zmala_terminal.astrid.atlas import PORTRAIT_SIZE, sized
 
 ROOT = Path(__file__).resolve().parent
 ART = ROOT / 'zmala_terminal/data/kei-frames'
@@ -16,18 +16,15 @@ ART = ROOT / 'zmala_terminal/data/kei-frames'
 
 def files():
     tracked = subprocess.check_output(
-        ['git', 'ls-files', '-z', 'zmala_terminal/common', 'zmala_terminal/linux'], cwd=ROOT
+        ['git', 'ls-files', '-z', 'zmala_terminal/common', 'zmala_terminal/linux', 'zmala_terminal/astrid'], cwd=ROOT
     )
     for entry in tracked.decode().split(chr(0)):
         if entry:
             yield ROOT / entry
-    yield from (ROOT / 'zmala_terminal/experimental').rglob('*.py')
     yield ROOT / 'run_astrid_demo.py'
     for name in ('test_astrid_linux', 'test_astrid_motion', 'test_kei_live', 'test_astrid_portable'):
         yield ROOT / f'tests/{name}.py'
     yield ART / 'demo.json'
-    yield ROOT / 'zmala_terminal/experimental/astrid/halo.png'
-    yield from (ROOT / 'zmala_terminal/experimental/astrid/chalk').glob('*.*')
     yield ROOT / 'tests/test_astrid_board.py'
     yield sized(ART, PORTRAIT_SIZE)
     yield from ART.glob('[01]-*.png')

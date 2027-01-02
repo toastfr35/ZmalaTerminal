@@ -6,14 +6,14 @@ import threading
 import time
 import tkinter as tk
 
-from zmala_terminal.experimental.astrid.motion import Motion
+from zmala_terminal.astrid.motion import Motion
 from .labels import label as local_label
 from .language import conversation_language
 from .assistant_portrait import PortraitView
 from .atlas import PORTRAIT_SIZE
 from zmala_terminal.common.paths import ROOT
-from zmala_terminal.experimental.astrid.contact import AssistantContact
-from zmala_terminal.experimental.astrid.settings import DEFAULT_MODEL, Phase, DEFAULT_PAUSE, PAUSES_MS
+from zmala_terminal.astrid.contact import AssistantContact
+from zmala_terminal.astrid.settings import DEFAULT_MODEL, Phase, DEFAULT_PAUSE, PAUSES_MS
 
 
 def captions_enabled(app):

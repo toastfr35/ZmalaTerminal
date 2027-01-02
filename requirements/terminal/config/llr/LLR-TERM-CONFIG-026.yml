@@ -8,53 +8,53 @@ links:
 normative: true
 ref: ''
 references:
-- path: zmala_terminal/experimental/astrid/assistant_portrait.py
+- path: zmala_terminal/astrid/assistant_portrait.py
   type: file
-- path: zmala_terminal/experimental/astrid/atlas.py
+- path: zmala_terminal/astrid/atlas.py
   type: file
-- path: zmala_terminal/experimental/astrid/audio.py
+- path: zmala_terminal/astrid/audio.py
   type: file
-- path: zmala_terminal/experimental/astrid/blackboard.py
+- path: zmala_terminal/astrid/blackboard.py
   type: file
-- path: zmala_terminal/experimental/astrid/board_display.py
+- path: zmala_terminal/astrid/board_display.py
   type: file
-- path: zmala_terminal/experimental/astrid/chalk.py
+- path: zmala_terminal/astrid/chalk.py
   type: file
-- path: zmala_terminal/experimental/astrid/contact.py
+- path: zmala_terminal/astrid/contact.py
   type: file
-- path: zmala_terminal/experimental/astrid/labels.py
+- path: zmala_terminal/astrid/labels.py
   type: file
-- path: zmala_terminal/experimental/astrid/language.py
+- path: zmala_terminal/astrid/language.py
   type: file
-- path: zmala_terminal/experimental/astrid/linux_audio.py
+- path: zmala_terminal/astrid/linux_audio.py
   type: file
-- path: zmala_terminal/experimental/astrid/linux_view.py
+- path: zmala_terminal/astrid/linux_view.py
   type: file
-- path: zmala_terminal/experimental/astrid/memory.py
+- path: zmala_terminal/astrid/memory.py
   type: file
-- path: zmala_terminal/experimental/astrid/motion.py
+- path: zmala_terminal/astrid/motion.py
   type: file
-- path: zmala_terminal/experimental/astrid/portrait.py
+- path: zmala_terminal/astrid/portrait.py
   type: file
-- path: zmala_terminal/experimental/astrid/replay.py
+- path: zmala_terminal/astrid/replay.py
   type: file
-- path: zmala_terminal/experimental/astrid/research.py
+- path: zmala_terminal/astrid/research.py
   type: file
-- path: zmala_terminal/experimental/astrid/research_display.py
+- path: zmala_terminal/astrid/research_display.py
   type: file
-- path: zmala_terminal/experimental/astrid/session.py
+- path: zmala_terminal/astrid/session.py
   type: file
-- path: zmala_terminal/experimental/astrid/settings.py
+- path: zmala_terminal/astrid/settings.py
   type: file
-- path: zmala_terminal/experimental/astrid/storage.py
+- path: zmala_terminal/astrid/storage.py
   type: file
-- path: zmala_terminal/experimental/astrid/tv_display.py
+- path: zmala_terminal/astrid/tv_display.py
   type: file
-- path: zmala_terminal/experimental/astrid/tv_tools.py
+- path: zmala_terminal/astrid/tv_tools.py
   type: file
-- path: zmala_terminal/experimental/astrid/usage.py
+- path: zmala_terminal/astrid/usage.py
   type: file
-- path: zmala_terminal/experimental/astrid/view.py
+- path: zmala_terminal/astrid/view.py
   type: file
 - path: tests/terminal/LLT/test_assistant_locale.py
   type: file

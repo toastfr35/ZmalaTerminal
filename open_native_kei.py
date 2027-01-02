@@ -5,7 +5,7 @@ import argparse
 import time
 
 from zmala_terminal.common.main import Terminal
-from zmala_terminal.experimental.astrid.settings import Phase, DEFAULT_MODEL, OPENAI_MODELS
+from zmala_terminal.astrid.settings import Phase, DEFAULT_MODEL, OPENAI_MODELS
 
 
 def main():
@@ -62,7 +62,7 @@ def main():
             if session and scene.last_pose:
                 levels.add(scene.last_pose[1])
             if session and session.mic_active and scene.geometry:
-                from zmala_terminal.experimental.astrid.session import LIVE_MODEL, BACKEND, VOICE
+                from zmala_terminal.astrid.session import LIVE_MODEL, BACKEND, VOICE
 
                 out.write_text(
                     f'{LIVE_MODEL} | {BACKEND} | {VOICE}\n'

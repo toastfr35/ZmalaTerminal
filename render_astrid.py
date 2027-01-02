@@ -8,8 +8,8 @@ import live2d
 from OpenGL import GL
 import numpy as np
 from zipfile import ZipFile, ZIP_DEFLATED
-from zmala_terminal.experimental.astrid.atlas import ATLAS, EYES, JAW, BORDER, PORTRAIT_SIZE, Atlas, sized
-from zmala_terminal.experimental.astrid.motion import STEPS
+from zmala_terminal.astrid.atlas import ATLAS, EYES, JAW, BORDER, PORTRAIT_SIZE, Atlas, sized
+from zmala_terminal.astrid.motion import STEPS
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / 'zmala_terminal/data/kei-frames'

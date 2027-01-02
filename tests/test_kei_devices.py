@@ -8,7 +8,7 @@ import numpy as np
 import sounddevice as sd
 
 from zmala_terminal.windows.assistant_comparison import Playback
-from zmala_terminal.experimental.astrid.settings import LIP_SAMPLES, MIC_RATE
+from zmala_terminal.astrid.settings import LIP_SAMPLES, MIC_RATE
 from zmala_terminal.windows import headset
 from zmala_terminal.windows.assistant_voice import Conversation
 
@@ -87,7 +87,7 @@ class HeadsetTests(unittest.TestCase):
 class LiveAdapterTests(unittest.TestCase):
     def test_live_wasapi_callback_clock_and_stereo(self):
         from zmala_terminal.windows.assistant_live import LiveConversation
-        from zmala_terminal.experimental.astrid.audio import BLOCK
+        from zmala_terminal.astrid.audio import BLOCK
 
         session = LiveConversation()
         audio = session.audio

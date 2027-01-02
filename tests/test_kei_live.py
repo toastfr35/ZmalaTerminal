@@ -9,8 +9,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from zmala_terminal.experimental.astrid.session import LiveConversation, start_event
-from zmala_terminal.experimental.astrid.audio import LiveAudio, BLOCK
+from zmala_terminal.astrid.session import LiveConversation, start_event
+from zmala_terminal.astrid.audio import LiveAudio, BLOCK
 
 
 class LiveAudioTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class LiveAudioTests(unittest.TestCase):
         audio = LiveAudio(interrupt_rms=0.01)
         audio.enqueue(np.full(4800, 4000, '<i2').tobytes())
         out = np.zeros((BLOCK, 2), dtype=np.float32)
-        with patch('zmala_terminal.experimental.astrid.audio.time.monotonic', return_value=5.0) as now:
+        with patch('zmala_terminal.astrid.audio.time.monotonic', return_value=5.0) as now:
             audio.pull_output(out, delay=0.05)
             np.testing.assert_array_equal(out[:, 0], out[:, 1])
             self.assertEqual(audio.mouth(), 0)
@@ -149,7 +149,7 @@ class LiveSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.s.final_usage)
 
     async def test_idle_timeout(self):
-        with patch('zmala_terminal.experimental.astrid.session.IDLE_LIMIT', 0):
+        with patch('zmala_terminal.astrid.session.IDLE_LIMIT', 0):
             await asyncio.wait_for(self.s.run(), 1)
         self.assertEqual(self.ws.sent[-1], 'session.close')
         self.assertEqual(self.s.events.get_nowait()[1], 'exit')

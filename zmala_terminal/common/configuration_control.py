@@ -20,7 +20,7 @@ class ConfigurationControl:
             self.model.contact['id'] if self.model.contact else None)
         self.callbacks.requests = config.get('callbacks', [])
         if getattr(self, 'managed_astrid', False) and (self.assistant or config.get('astrid_configured')):
-            from zmala_terminal.experimental.astrid.linux_view import sync_assistant
+            from zmala_terminal.astrid.linux_view import sync_assistant
             sync_assistant(self, config)
         # Framing only changes crop coordinates, not the SIP/media graph.
         if self.engine:

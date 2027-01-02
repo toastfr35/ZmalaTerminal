@@ -8,7 +8,7 @@ import wave
 
 import httpx
 
-from zmala_terminal.experimental.astrid.settings import MIC_RATE, DEFAULT_MODEL, OPENAI_MODELS
+from zmala_terminal.astrid.settings import MIC_RATE, DEFAULT_MODEL, OPENAI_MODELS
 
 
 def failure_message(error, provider):

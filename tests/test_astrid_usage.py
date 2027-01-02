@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import Mock, patch
-from zmala_terminal.experimental.astrid.usage import SessionUsage, submit
+from zmala_terminal.astrid.usage import SessionUsage, submit
 
 
 class UsageTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class UsageTests(unittest.TestCase):
             self.assertFalse(path.exists())
 
     def test_failed_atomic_write_leaves_no_scratch_file(self):
-        from zmala_terminal.experimental.astrid.storage import store_private
+        from zmala_terminal.astrid.storage import store_private
         with TemporaryDirectory() as folder:
             config = SimpleNamespace(cancelled=False, bootstrap={}, lock=threading.Lock())
             path = Path(folder) / "memory.json"

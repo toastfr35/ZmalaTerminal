@@ -8,16 +8,16 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image
 
-from zmala_terminal.experimental.astrid.portrait import Portrait
+from zmala_terminal.astrid.portrait import Portrait
 
 FRAMES = Path(__file__).resolve().parents[1] / 'zmala_terminal/data/kei-frames'
 
 
 class VoiceIndicatorTests(unittest.TestCase):
-    @patch('zmala_terminal.experimental.astrid.assistant_portrait.ImageTk.PhotoImage', new=lambda image: image)
+    @patch('zmala_terminal.astrid.assistant_portrait.ImageTk.PhotoImage', new=lambda image: image)
     def test_missing_private_portrait_has_a_speech_indicator(self):
-        from zmala_terminal.experimental.astrid.assistant_portrait import PortraitView
-        from zmala_terminal.experimental.astrid.motion import Pose
+        from zmala_terminal.astrid.assistant_portrait import PortraitView
+        from zmala_terminal.astrid.motion import Pose
         with TemporaryDirectory() as folder:
             canvas = Mock()
             canvas.coords.return_value = (0, 0, 0, 1)

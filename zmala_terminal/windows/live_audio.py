@@ -2,8 +2,8 @@
 
 import sounddevice as sd
 
-from zmala_terminal.experimental.astrid.audio import BLOCK, LiveAudio as Audio
-from zmala_terminal.experimental.astrid.settings import MIC_RATE
+from zmala_terminal.astrid.audio import BLOCK, LiveAudio as Audio
+from zmala_terminal.astrid.settings import MIC_RATE
 from .headset import endpoint, LOGI_INTERRUPT_RMS, microphone_lease
 
 

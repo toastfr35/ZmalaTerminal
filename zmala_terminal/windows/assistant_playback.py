@@ -12,7 +12,7 @@ from scipy.signal import resample_poly
 import sounddevice as sd
 
 
-from zmala_terminal.experimental.astrid.settings import (
+from zmala_terminal.astrid.settings import (
     MIC_RATE as RATE,
     LIP_SAMPLES,
     LIP_FPS,

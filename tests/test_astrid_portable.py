@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from zmala_terminal.experimental.astrid.audio import LiveAudio, BLOCK
-from zmala_terminal.experimental.astrid.session import LiveConversation
+from zmala_terminal.astrid.audio import LiveAudio, BLOCK
+from zmala_terminal.astrid.session import LiveConversation
 from tests.test_kei_live import FakeSocket
 
 

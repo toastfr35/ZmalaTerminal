@@ -4,8 +4,8 @@ from pathlib import Path
 from unittest import TestCase
 
 from zmala_terminal.common.television import Television
-from zmala_terminal.experimental.astrid.tv_display import TVDisplay
-from zmala_terminal.experimental.astrid.tv_tools import TVTools
+from zmala_terminal.astrid.tv_display import TVDisplay
+from zmala_terminal.astrid.tv_tools import TVTools
 
 
 class VoiceTV(TestCase):
@@ -64,7 +64,7 @@ class VoiceTV(TestCase):
         self.assertEqual(self.tv.recordings, [])
 
     def test_english_requires_an_unambiguous_later_yes_for_scheduling_only(self):
-        from zmala_terminal.experimental.astrid.session import start_event
+        from zmala_terminal.astrid.session import start_event
 
         self.tools.configure(start_event(language="en"), language="en")
         self.propose()

@@ -89,7 +89,7 @@ class ProvisioningFlow:
         if self.configuration:
             self.configuration.deactivate(erase=True)
         if getattr(self, 'managed_astrid', False):
-            from zmala_terminal.experimental.astrid.linux_view import sync_assistant
+            from zmala_terminal.astrid.linux_view import sync_assistant
             sync_assistant(self, {})
         self.configuration = None
         if self.engine:
